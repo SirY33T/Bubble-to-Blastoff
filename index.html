@@ -1,55 +1,1155 @@
 
-// ========================================
-// VERSION 0.4 - CANDY LAND
-// ========================================
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bubble to Blastoff</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  overflow:hidden;
+  background:#003550;
+  color:white;
+  font-family:Arial,sans-serif;
+  touch-action:none;
+  user-select:none;
+}
+canvas{display:block}
+#hud{
+  position:absolute;
+  top:12px;
+  left:12px;
+  background:#001e35cc;
+  border:2px solid #6ce9ff;
+  border-radius:14px;
+  padding:12px;
+  pointer-events:none;
+  backdrop-filter:blur(6px);
+}
+#hud h2{margin:0 0 8px;color:#79efff}
+#version{font-size:11px;opacity:.7;margin-top:6px}
+#message{
+  position:absolute;
+  top:25%;
+  width:100%;
+  padding:10px;
+  text-align:center;
+  font-size:clamp(20px,4vw,28px);
+  font-weight:bold;
+  text-shadow:0 3px 8px black;
+  pointer-events:none;
+}
+#menu{
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+  padding:25px;
+  background:linear-gradient(#00547888,#001425f5);
+}
+h1{
+  font-size:clamp(38px,7vw,85px);
+  color:#70efff;
+  text-shadow:0 0 25px #009dff;
+  margin:10px;
+}
+button{
+  color:white;
+  background:#087ba5;
+  border:2px solid #73eeff;
+  border-radius:14px;
+  font-size:20px;
+  font-weight:bold;
+  padding:14px;
+  touch-action:none;
+}
+#play{padding:18px 55px;font-size:28px}
+#play:disabled{opacity:.5}
+#controls{
+  position:absolute;
+  bottom:20px;
+  left:15px;
+  right:15px;
+  display:flex;
+  justify-content:space-between;
+  pointer-events:none;
+}
+.pad{
+  display:grid;
+  grid-template-columns:repeat(3,52px);
+  gap:5px;
+}
+.vertical{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+#controls button{
+  pointer-events:auto;
+  background:#004c7099;
+  padding:10px;
+}
+@media(pointer:fine){
+  #controls{display:none}
+}
+</style>
+</head>
+<body>
 
-let world = 'reef';
-let candyWorld = null;
+<div id="hud">
+  <h2 id="worldName">Bubble Reef</h2>
+  <div id="score">Bubble Rings: 0 / 10</div>
+  <div id="checkpoint">Checkpoint: Start</div>
+  <div id="version">Version 0.4</div>
+</div>
 
-document.getElementById('version').textContent =
-  'Version 0.4';
+<div id="message"></div>
 
-document.querySelector('#menu small').textContent =
-  'Version 0.4';
+<div id="controls">
+  <div class="pad">
+    <span></span>
+    <button data-key="w">▲</button>
+    <span></span>
+    <button data-key="a">◀</button>
+    <button data-key="s">▼</button>
+    <button data-key="d">▶</button>
+  </div>
+  <div class="vertical">
+    <button id="upButton" data-key=" ">Swim Up</button>
+    <button id="downButton" data-key="shift">Dive</button>
+  </div>
+</div>
 
-const originalPlay = document.getElementById('play').onclick;
+<div id="menu">
+  <h1>Bubble to Blastoff</h1>
+  <h2 id="menuTitle">World 1: Bubble Reef</h2>
+  <p id="instructions">
+    Swim through all 10 bubble rings to unlock Candy Land!
+  </p>
+  <p id="controlText">
+    WASD or arrow keys to move.<br>
+    Spacebar to rise. Shift to dive.<br>
+    Touch controls on mobile.
+  </p>
+  <button id="play" disabled>PLAY</button>
+  <p id="loading">Loading adventure...</p>
+  <small>Version 0.4</small>
+</div>
 
-const tank = body.children[body.children.length-1];
+<script type="module">
 
-const mobileButtons = document.querySelectorAll(
-  '#controls .vertical button'
+async function initialize(){
+
+const THREE=await import(
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
 );
 
-function candyLabel(text,parent,x,y,z,color='#ffffff'){
+const mobile=matchMedia('(pointer:coarse)').matches;
+const $=id=>document.getElementById(id);
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const random=(a,b)=>a+Math.random()*(b-a);
+const clamp=THREE.MathUtils.clamp;
+const lerp=THREE.MathUtils.lerp;
 
-  const canvas = document.createElement('canvas');
+const renderer=new THREE.WebGLRenderer({
+  antialias:!mobile,
+  powerPreference:'high-performance'
+});
 
-  canvas.width = 512;
-  canvas.height = 128;
+renderer.setPixelRatio(
+  Math.min(devicePixelRatio,mobile?1.25:1.75)
+);
 
-  const ctx = canvas.getContext('2d');
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.35;
 
-  ctx.fillStyle = 'rgba(25,12,40,0.82)';
-  ctx.beginPath();
-  ctx.roundRect(8,12,496,104,25);
-  ctx.fill();
+document.body.prepend(renderer.domElement);
 
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 5;
-  ctx.stroke();
+const camera=new THREE.PerspectiveCamera(
+  65,innerWidth/innerHeight,.1,400
+);
 
-  ctx.fillStyle = color;
-  ctx.font = 'bold 36px Arial';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+const reef=new THREE.Scene();
+reef.background=new THREE.Color(0x07577d);
+reef.fog=new THREE.FogExp2(0x07577d,.017);
+
+const materialCache=new Map();
+
+function mat(color,emissive=0x000000){
+  const key=color+':'+emissive;
+  if(!materialCache.has(key)){
+    materialCache.set(key,new THREE.MeshStandardMaterial({
+      color,emissive,roughness:.65
+    }));
+  }
+  return materialCache.get(key);
+}
+
+function mesh(geometry,material,x,y,z,parent=reef){
+  const object=new THREE.Mesh(geometry,material);
+  object.position.set(x,y,z);
+  parent.add(object);
+  return object;
+}
+
+function box(w,h,d,color,x,y,z,parent=reef){
+  return mesh(
+    new THREE.BoxGeometry(w,h,d),
+    mat(color),x,y,z,parent
+  );
+}
+
+const sphereGeometry=new THREE.SphereGeometry(1,16,12);
+
+function sphere(r,color,x,y,z,parent=reef){
+  const object=mesh(
+    sphereGeometry,mat(color),x,y,z,parent
+  );
+  object.scale.setScalar(r);
+  return object;
+}
+
+function cylinderBetween(a,b,r1,r2,color,parent=reef){
+  const direction=b.clone().sub(a);
+  const length=direction.length();
+
+  const object=new THREE.Mesh(
+    new THREE.CylinderGeometry(r2,r1,length,7),
+    mat(color)
+  );
+
+  object.position.copy(a).addScaledVector(direction,.5);
+
+  object.quaternion.setFromUnitVectors(
+    V(0,1,0),direction.normalize()
+  );
+
+  parent.add(object);
+  return object;
+}
+
+function groupAt(parent,x,y,z){
+  const group=new THREE.Group();
+  group.position.set(x,y,z);
+  parent.add(group);
+  return group;
+}
+
+// ========================================
+// WORLD 1 - BUBBLE REEF
+// ========================================
+
+reef.add(new THREE.HemisphereLight(
+  0xb9f5ff,0x24516c,2.3
+));
+
+const reefSun=new THREE.DirectionalLight(
+  0xb4faff,2.6
+);
+
+reefSun.position.set(-20,45,15);
+reef.add(reefSun);
+
+const reefFill=new THREE.DirectionalLight(
+  0x3377aa,.6
+);
+
+reefFill.position.set(25,10,-50);
+reef.add(reefFill);
+
+// SAND TEXTURE
+
+function sandTexture(){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=512;
+
+  const ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(512,512);
+
+  for(let y=0;y<512;y++){
+    for(let x=0;x<512;x++){
+      const i=(y*512+x)*4;
+      const grain=random(-15,15);
+      const ripple=Math.sin(
+        y*.15+Math.sin(x*.025)*2
+      )*7;
+
+      image.data[i]=177+grain+ripple;
+      image.data[i+1]=159+grain+ripple;
+      image.data[i+2]=112+grain+ripple;
+      image.data[i+3]=255;
+    }
+  }
+
+  ctx.putImageData(image,0,0);
+  ctx.strokeStyle='rgba(205,255,239,0.13)';
+  ctx.lineWidth=2;
+
+  for(let j=0;j<32;j++){
+    ctx.beginPath();
+
+    for(let x=0;x<=512;x+=5){
+      const y=j*16+
+        Math.sin(x*.035+j*1.7)*8+
+        Math.sin(x*.011+j)*5;
+
+      if(x===0)ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    }
+
+    ctx.stroke();
+  }
+
+  const texture=new THREE.CanvasTexture(canvas);
+
+  texture.wrapS=THREE.RepeatWrapping;
+  texture.wrapT=THREE.RepeatWrapping;
+  texture.repeat.set(12,28);
+  texture.colorSpace=THREE.SRGBColorSpace;
+
+  return texture;
+}
+
+const floorGeometry=new THREE.PlaneGeometry(
+  110,240,50,90
+);
+
+floorGeometry.rotateX(-Math.PI/2);
+
+const floorPositions=floorGeometry.attributes.position;
+
+for(let i=0;i<floorPositions.count;i++){
+  const x=floorPositions.getX(i);
+  const z=floorPositions.getZ(i);
+
+  floorPositions.setY(
+    i,
+    Math.sin(x*.19)*Math.cos(z*.15)*.35+
+    Math.sin(z*.27+x*.12)*.2-.45
+  );
+}
+
+floorGeometry.computeVertexNormals();
+
+mesh(
+  floorGeometry,
+  new THREE.MeshStandardMaterial({
+    map:sandTexture(),
+    roughness:.95
+  }),
+  0,0,-80
+);
+
+// WATER SURFACE
+
+const waterSurface=mesh(
+  new THREE.PlaneGeometry(120,260,24,40),
+  new THREE.MeshBasicMaterial({
+    color:0x9ff5ff,
+    transparent:true,
+    opacity:.2,
+    side:THREE.DoubleSide,
+    depthWrite:false
+  }),
+  0,27,-75
+);
+
+waterSurface.rotation.x=Math.PI/2;
+
+const waterPositions=
+  waterSurface.geometry.attributes.position;
+
+// SUNLIGHT BEAMS
+
+const lightBeams=[];
+
+for(let i=0;i<(mobile?8:15);i++){
+
+  const beam=mesh(
+    new THREE.CylinderGeometry(
+      random(.5,1.2),
+      random(3,5),29,12,1,true
+    ),
+    new THREE.MeshBasicMaterial({
+      color:0xadfaff,
+      transparent:true,
+      opacity:.035,
+      side:THREE.DoubleSide,
+      depthWrite:false,
+      blending:THREE.AdditiveBlending
+    }),
+    random(-38,38),14,random(-170,15)
+  );
+
+  beam.rotation.z=random(-.22,.22);
+  beam.rotation.x=random(-.15,.15);
+
+  lightBeams.push(beam);
+}
+
+// ROCK FORMATIONS
+
+const rockGeometry=new THREE.IcosahedronGeometry(1,1);
+
+const rockColors=[
+  0x62767b,0x53666d,0x73888b,0x8b9690
+];
+
+function rock(x,y,z,sx,sy,sz){
+  const object=mesh(
+    rockGeometry,
+    mat(rockColors[Math.floor(random(0,4))]),
+    x,y,z
+  );
+
+  object.scale.set(sx,sy,sz);
+
+  object.rotation.set(
+    random(-.4,.4),
+    random(0,Math.PI*2),
+    random(-.4,.4)
+  );
+
+  return object;
+}
+
+for(let i=0;i<(mobile?75:110);i++){
+  const x=random(-43,43);
+
+  if(Math.abs(x)<9)continue;
+
+  const size=random(.7,3.4);
+
+  rock(
+    x,size*.35,random(-180,15),
+    size,
+    size*random(.5,1.1),
+    size*random(.7,1.3)
+  );
+}
+
+for(let i=0;i<26;i++){
+  rock(
+    (i%2===0?-1:1)*random(32,46),
+    random(1,4),15-i*7,
+    random(6,12),random(4,10),random(6,12)
+  );
+}
+
+// UNDERWATER CAVES
+
+function createCave(x,z){
+  for(let i=0;i<=12;i++){
+    const a=i/12*Math.PI;
+
+    rock(
+      x+Math.cos(a)*5,
+      Math.sin(a)*5,
+      z,
+      random(1.7,2.7),
+      random(1.7,2.7),
+      random(2.5,3.5)
+    );
+  }
+
+  mesh(
+    new THREE.CircleGeometry(4.6,32),
+    new THREE.MeshBasicMaterial({
+      color:0x063049
+    }),
+    x,1.5,z-3.8
+  );
+}
+
+createCave(-24,-35);
+createCave(25,-90);
+createCave(-27,-145);
+
+// CORAL
+
+const coralColors=[
+  0xff626d,0xffa14b,0xd36cba,
+  0xffdc7a,0x9c6bde,0xf34c81
+];
+
+for(let i=0;i<(mobile?32:52);i++){
+
+  const x=random(-34,34);
+
+  if(Math.abs(x)<8)continue;
+
+  const height=random(1.2,3.7);
+  const color=coralColors[i%coralColors.length];
+
+  const group=groupAt(
+    reef,x,0,random(-175,12)
+  );
+
+  cylinderBetween(
+    V(),V(0,height,0),.26,.1,color,group
+  );
+
+  const branches=mobile?4:6;
+
+  for(let j=0;j<branches;j++){
+
+    const a=j/branches*Math.PI*2+
+      random(-.3,.3);
+
+    const start=V(
+      0,height*random(.25,.65),0
+    );
+
+    const middle=V(
+      Math.cos(a)*height*.25,
+      height*random(.55,.8),
+      Math.sin(a)*height*.25
+    );
+
+    const end=V(
+      Math.cos(a)*height*.35,
+      height*random(.85,1.25),
+      Math.sin(a)*height*.35
+    );
+
+    cylinderBetween(
+      start,middle,.17,.11,color,group
+    );
+
+    cylinderBetween(
+      middle,end,.11,.045,color,group
+    );
+
+    if(!mobile){
+      const twig=end.clone().add(
+        V(random(-.45,.45),
+          random(.1,.5),
+          random(-.45,.45))
+      );
+
+      cylinderBetween(
+        middle,twig,.08,.035,color,group
+      );
+    }
+  }
+}
+
+// TUBE SPONGES
+
+for(let i=0;i<(mobile?22:38);i++){
+  const x=random(-35,35);
+
+  if(Math.abs(x)<8)continue;
+
+  const z=random(-175,10);
+  const color=i%2===0?0xd792bc:0xffad58;
+  const h=random(.7,1.8);
+
+  mesh(
+    new THREE.CylinderGeometry(
+      .31,.45,h,12,1,true
+    ),
+    new THREE.MeshStandardMaterial({
+      color,roughness:.85,
+      side:THREE.DoubleSide
+    }),
+    x,h/2,z
+  );
+
+  const rim=mesh(
+    new THREE.TorusGeometry(.31,.09,8,20),
+    mat(color),x,h,z
+  );
+
+  rim.rotation.x=Math.PI/2;
+}
+
+// SEAWEED
+
+const weeds=[];
+
+for(let i=0;i<(mobile?36:65);i++){
+
+  const x=random(-35,35);
+
+  if(Math.abs(x)<7)continue;
+
+  const group=groupAt(
+    reef,x,0,random(-180,15)
+  );
+
+  for(let j=0;j<3;j++){
+
+    const h=random(1.8,5);
+    const w=random(.12,.27);
+
+    const shape=new THREE.Shape();
+
+    shape.moveTo(0,0);
+
+    shape.bezierCurveTo(
+      -w,h*.3,w*2,h*.7,0,h
+    );
+
+    shape.bezierCurveTo(
+      w*2.7,h*.65,w,h*.3,w,0
+    );
+
+    shape.closePath();
+
+    const leaf=mesh(
+      new THREE.ShapeGeometry(shape,10),
+      new THREE.MeshStandardMaterial({
+        color:j%2===0?0x237e55:0x49a65d,
+        side:THREE.DoubleSide,
+        roughness:.8
+      }),
+      (j-1)*.25,0,0,group
+    );
+
+    leaf.rotation.y=random(0,Math.PI*2);
+  }
+
+  weeds.push({
+    group,
+    phase:random(0,Math.PI*2)
+  });
+}
+
+// TROPICAL FISH
+
+const fishSchools=[];
+
+function makeFish(color,accent){
+
+  const fish=new THREE.Group();
+
+  sphere(1,color,0,0,0,fish)
+    .scale.set(.28,.36,.8);
+
+  sphere(1,accent,0,0,.1,fish)
+    .scale.set(.29,.37,.16);
+
+  const tail=groupAt(fish,0,0,.7);
+
+  const fin=mesh(
+    new THREE.ConeGeometry(.32,.65,3),
+    mat(accent),
+    0,0,.25,tail
+  );
+
+  fin.rotation.x=Math.PI/2;
+
+  mesh(
+    new THREE.ConeGeometry(.2,.38,3),
+    mat(accent),0,.35,.05,fish
+  );
+
+  for(const side of [-1,1]){
+    sphere(
+      .075,0x101010,
+      side*.23,.08,-.5,fish
+    );
+  }
+
+  return {fish,tail};
+}
+
+const fishColors=[
+  [0xffa21b,0xffffff],
+  [0x23b5ed,0xffdf27],
+  [0xffd34e,0x553b87],
+  [0xff7254,0xf5eee0]
+];
+
+for(let i=0;i<(mobile?5:8);i++){
+
+  const group=groupAt(reef,0,0,0);
+
+  const center=V(
+    (i%2===0?1:-1)*random(10,25),
+    random(4,16),
+    -10-i*22
+  );
+
+  const members=[];
+  const palette=fishColors[i%fishColors.length];
+
+  for(let j=0;j<(mobile?5:8);j++){
+
+    const member=makeFish(...palette);
+
+    member.fish.scale.setScalar(
+      random(.5,.95)
+    );
+
+    member.offset=V(
+      random(-2.5,2.5),
+      random(-1,1),
+      random(-3,3)
+    );
+
+    member.fish.position.copy(member.offset);
+    group.add(member.fish);
+    members.push(member);
+  }
+
+  fishSchools.push({
+    group,center,members,
+    phase:random(0,Math.PI*2)
+  });
+}
+
+// UNDERWATER PARTICLES
+
+const particleCount=mobile?350:850;
+const particleArray=new Float32Array(particleCount*3);
+
+for(let i=0;i<particleCount;i++){
+  particleArray[i*3]=random(-40,40);
+  particleArray[i*3+1]=random(0,26);
+  particleArray[i*3+2]=random(-180,15);
+}
+
+const particleGeometry=new THREE.BufferGeometry();
+
+particleGeometry.setAttribute(
+  'position',
+  new THREE.BufferAttribute(particleArray,3)
+);
+
+const particles=new THREE.Points(
+  particleGeometry,
+  new THREE.PointsMaterial({
+    color:0xc4efff,
+    size:.07,
+    transparent:true,
+    opacity:.42,
+    depthWrite:false
+  })
+);
+
+reef.add(particles);
+
+// ========================================
+// SKELETON CHARACTER
+// ========================================
+
+const player=groupAt(reef,0,5,5);
+const body=groupAt(player,0,0,0);
+const bone=0xe5dfc8;
+
+box(.9,.85,.75,bone,0,1.5,0,body);
+box(.65,.28,.6,bone,0,1.03,0,body);
+
+for(const x of [-.22,.22]){
+
+  box(.3,.28,.06,0x111111,x,1.62,-.39,body);
+
+  const eye=sphere(
+    .09,0xff0000,x,1.62,-.44,body
+  );
+
+  eye.material=eye.material.clone();
+  eye.material.emissive.setHex(0xff0000);
+  eye.material.emissiveIntensity=3;
+}
+
+box(.13,.14,.06,0x111111,0,1.35,-.4,body);
+
+for(let i=0;i<5;i++){
+  box(
+    .025,.14,.05,
+    0x222222,-.22+i*.11,
+    1.03,-.32,body
+  );
+}
+
+box(.2,.9,.25,bone,0,.45,0,body);
+
+for(let i=0;i<4;i++){
+  box(
+    .75,.11,.4,bone,
+    0,.8-i*.17,0,body
+  );
+}
+
+box(.65,.22,.4,bone,0,-.1,0,body);
+
+const limbs=[];
+
+for(const side of [-1,1]){
+
+  const arm=groupAt(
+    body,side*.55,.8,0
+  );
+
+  box(.2,.85,.22,bone,0,-.35,0,arm);
+  box(.27,.25,.25,bone,0,-.85,0,arm);
+
+  const leg=groupAt(
+    body,side*.22,-.15,0
+  );
+
+  box(.23,.95,.24,bone,0,-.48,0,leg);
+
+  const foot=box(
+    .35,.18,.65,0x172b35,
+    0,-1,-.2,leg
+  );
+
+  limbs.push({arm,leg,foot,side});
+}
+
+const helmet=mesh(
+  new THREE.SphereGeometry(.76,24,18),
+  new THREE.MeshPhysicalMaterial({
+    color:0x99eaff,
+    transparent:true,
+    opacity:.17,
+    roughness:.1,
+    depthWrite:false
+  }),
+  0,1.45,0,body
+);
+
+const tank=box(
+  .65,.9,.4,
+  0xffc400,0,.45,.43,body
+);
+
+// ========================================
+// BUBBLE RINGS
+// ========================================
+
+const ringPositions=[
+  [0,5,-8],
+  [3,7,-20],
+  [-3,9,-32],
+  [-5,5,-44],
+  [2,4,-56],
+  [6,8,-68],
+  [0,12,-80],
+  [-5,8,-92],
+  [4,5,-104],
+  [0,8,-116]
+];
+
+const rings=[];
+
+ringPositions.forEach(p=>{
+
+  const group=groupAt(reef,...p);
+
+  const torus=mesh(
+    new THREE.TorusGeometry(3.1,.17,12,48),
+    new THREE.MeshStandardMaterial({
+      color:0x77ffff,
+      emissive:0x0099aa,
+      emissiveIntensity:1.5,
+      transparent:true,
+      opacity:.9
+    }),
+    0,0,0,group
+  );
+
+  for(let j=0;j<18;j++){
+
+    const a=j/18*Math.PI*2;
+
+    const bubble=sphere(
+      .22,0xaaffff,
+      Math.cos(a)*3.1,
+      Math.sin(a)*3.1,
+      0,group
+    );
+
+    bubble.material=bubble.material.clone();
+    bubble.material.transparent=true;
+    bubble.material.opacity=.55;
+    bubble.material.depthWrite=false;
+  }
+
+  rings.push({
+    group,torus,collected:false
+  });
+});
+
+// ========================================
+// JELLYFISH
+// ========================================
+
+const jellyfish=[];
+
+for(let i=0;i<8;i++){
+
+  const jelly=groupAt(reef,0,0,0);
+
+  const bell=mesh(
+    new THREE.SphereGeometry(
+      .85,20,14,
+      0,Math.PI*2,0,Math.PI*.6
+    ),
+    new THREE.MeshPhysicalMaterial({
+      color:0xff99dd,
+      emissive:0x660044,
+      emissiveIntensity:.6,
+      transparent:true,
+      opacity:.64,
+      roughness:.25,
+      side:THREE.DoubleSide,
+      depthWrite:false
+    }),
+    0,0,0,jelly
+  );
+
+  bell.scale.y=.7;
+
+  const inner=sphere(
+    .4,0xff72bb,0,-.1,0,jelly
+  );
+
+  inner.material=inner.material.clone();
+  inner.material.emissive.setHex(0x77174f);
+
+  const rim=mesh(
+    new THREE.TorusGeometry(.81,.06,8,32),
+    new THREE.MeshStandardMaterial({
+      color:0xffa1dc,
+      emissive:0x991155,
+      emissiveIntensity:1.1
+    }),
+    0,-.18,0,jelly
+  );
+
+  rim.rotation.x=Math.PI/2;
+
+  const tentacles=[];
+
+  for(let j=0;j<6;j++){
+
+    const a=j/6*Math.PI*2;
+    const points=[];
+
+    for(let k=0;k<7;k++){
+      points.push(
+        V(
+          Math.sin(k*.8+j)*.09,
+          -k*.23,
+          Math.cos(k*.8+j)*.09
+        )
+      );
+    }
+
+    const pivot=groupAt(
+      jelly,
+      Math.cos(a)*.48,
+      -.2,
+      Math.sin(a)*.48
+    );
+
+    mesh(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points),
+        12,.035,5,false
+      ),
+      new THREE.MeshStandardMaterial({
+        color:0xffaadf,
+        emissive:0x732a53,
+        transparent:true,
+        opacity:.75
+      }),
+      0,0,0,pivot
+    );
+
+    tentacles.push(pivot);
+  }
+
+  const base=V(
+    i%2===0?3:-3,
+    5+(i%3)*2,
+    -15-i*13
+  );
+
+  jelly.position.copy(base);
+
+  jellyfish.push({
+    mesh:jelly,base,bell,tentacles
+  });
+}
+
+// FLOATING BUBBLES
+
+const bubbleGeo=new THREE.SphereGeometry(.12,8,6);
+
+const bubbleMat=new THREE.MeshBasicMaterial({
+  color:0xc9faff,
+  transparent:true,
+  opacity:.35,
+  depthWrite:false
+});
+
+const bubbles=[];
+
+for(let i=0;i<100;i++){
+
+  const bubble=mesh(
+    bubbleGeo,bubbleMat,
+    random(-32,32),
+    random(0,25),
+    random(-175,10)
+  );
+
+  bubble.scale.setScalar(random(.6,1.7));
+  bubbles.push(bubble);
+}
+
+// SWIMMING BUBBLE TRAIL
+
+const trail=[];
+
+for(let i=0;i<48;i++){
+
+  const object=mesh(
+    bubbleGeo,
+    new THREE.MeshBasicMaterial({
+      color:0xc9faff,
+      transparent:true,
+      opacity:0,
+      depthWrite:false
+    }),
+    0,0,0
+  );
+
+  object.visible=false;
+
+  trail.push({
+    mesh:object,
+    life:0,
+    drift:V()
+  });
+}
+
+let trailIndex=0;
+let trailTimer=0;
+
+// GOLDEN PORTALS
+
+function makePortal(parent,x,y,z,radius){
+
+  const group=groupAt(parent,x,y,z);
+
+  const ring=mesh(
+    new THREE.TorusGeometry(
+      radius,.28,16,64
+    ),
+    new THREE.MeshStandardMaterial({
+      color:0xffd500,
+      emissive:0xff9900,
+      emissiveIntensity:2
+    }),
+    0,0,0,group
+  );
+
+  mesh(
+    new THREE.TorusGeometry(
+      radius+.45,.06,8,64
+    ),
+    new THREE.MeshBasicMaterial({
+      color:0xffe7a3,
+      transparent:true,
+      opacity:.65
+    }),
+    0,0,0,group
+  );
+
+  group.add(
+    new THREE.PointLight(0xffdd55,20,18)
+  );
+
+  const sparks=[];
+
+  for(let i=0;i<18;i++){
+
+    const spark=mesh(
+      new THREE.SphereGeometry(.09,8,6),
+      new THREE.MeshBasicMaterial({
+        color:0xffef99
+      }),
+      0,0,0,group
+    );
+
+    sparks.push(spark);
+  }
+
+  return {group,ring,sparks,radius};
+}
+
+const reefPortal=makePortal(
+  reef,0,8,-130,3.5
+);
+
+function animatePortal(portal,t){
+
+  portal.group.rotation.z=t*.3;
+
+  portal.ring.material.emissiveIntensity=
+    2+Math.sin(t*2)*.45;
+
+  portal.sparks.forEach((spark,i)=>{
+
+    const a=t*.6+i/18*Math.PI*2;
+
+    const r=portal.radius+.3+
+      Math.sin(t*2+i)*.3;
+
+    spark.position.set(
+      Math.cos(a)*r,
+      Math.sin(a)*r,
+      Math.sin(t+i)*.2
+    );
+  });
+}
+
+// ========================================
+// WORLD 2 - CANDY LAND
+// ========================================
+
+function makeLabel(text,parent,x,y,z,color='#ffffff'){
+
+  const canvas=document.createElement('canvas');
+
+  canvas.width=512;
+  canvas.height=128;
+
+  const ctx=canvas.getContext('2d');
+
+  ctx.fillStyle='rgba(30,12,40,.83)';
+  ctx.fillRect(8,12,496,104);
+
+  ctx.strokeStyle=color;
+  ctx.lineWidth=5;
+  ctx.strokeRect(8,12,496,104);
+
+  ctx.fillStyle=color;
+  ctx.font='bold 36px Arial';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
 
   ctx.fillText(text,256,64);
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
 
-  texture.colorSpace = THREE.SRGBColorSpace;
-
-  const sprite = new THREE.Sprite(
+  const sprite=new THREE.Sprite(
     new THREE.SpriteMaterial({
       map:texture,
       transparent:true,
@@ -65,395 +1165,223 @@ function candyLabel(text,parent,x,y,z,color='#ffffff'){
   return sprite;
 }
 
-// ========================================
-// CREATE CANDY LAND
-// ========================================
+function createCandyLand(){
 
-function createCandyWorld(){
+  const scene=new THREE.Scene();
 
-  const candyScene = new THREE.Scene();
+  scene.background=new THREE.Color(0xffc5e9);
+  scene.fog=new THREE.FogExp2(0xffc5e9,.009);
 
-  candyScene.background = new THREE.Color(0xffc5e9);
+  scene.add(new THREE.HemisphereLight(
+    0xfff2fd,0xba598f,2.5
+  ));
 
-  candyScene.fog = new THREE.FogExp2(
-    0xffc5e9,0.009
-  );
-
-  candyScene.add(
-    new THREE.HemisphereLight(
-      0xfff2fd,
-      0xba598f,
-      2.5
-    )
-  );
-
-  const candySun = new THREE.DirectionalLight(
+  const sun=new THREE.DirectionalLight(
     0xfff3df,2.6
   );
 
-  candySun.position.set(-25,40,20);
+  sun.position.set(-25,40,20);
+  scene.add(sun);
 
-  candyScene.add(candySun);
+  const platforms=[];
+  const candyRings=[];
+  const rotating=[];
+  const springs=[];
+  const clouds=[];
+  const hazards=[];
 
-  const platforms = [];
-  const candyRings = [];
-  const rotating = [];
-  const hazards = [];
-  const clouds = [];
-  const sparkles = [];
-  const springs = [];
-
-  function candyMaterial(color,glow=0x000000){
-
-    return new THREE.MeshStandardMaterial({
-      color,
-      emissive:glow,
-      roughness:0.35,
-      metalness:0.03
-    });
-  }
-
-  function candyBox(w,h,d,color,x,y,z,parent=candyScene){
-
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(w,h,d),
-      candyMaterial(color)
-    );
-
-    mesh.position.set(x,y,z);
-
-    parent.add(mesh);
-
-    return mesh;
-  }
-
-  function candySphere(r,color,x,y,z,parent=candyScene){
-
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(r,16,12),
-      candyMaterial(color)
-    );
-
-    mesh.position.set(x,y,z);
-
-    parent.add(mesh);
-
-    return mesh;
-  }
-
-  // ========================================
   // CHOCOLATE RIVER
-  // ========================================
 
-  const chocolate = new THREE.Mesh(
+  const chocolate=mesh(
     new THREE.PlaneGeometry(150,240,22,40),
     new THREE.MeshStandardMaterial({
       color:0x713619,
-      roughness:0.32,
-      metalness:0.05
-    })
+      roughness:.32
+    }),
+    0,0,-55,scene
   );
 
-  chocolate.rotation.x = -Math.PI/2;
+  chocolate.rotation.x=-Math.PI/2;
 
-  chocolate.position.set(0,0,-55);
-
-  candyScene.add(chocolate);
-
-  const chocolatePositions =
-    chocolate.geometry.attributes.position;
-
-  // Pink frosting riverbanks.
-
-  candyBox(
-    25,3,240,
-    0xf995d0,
-    -35,0,-55
-  );
-
-  candyBox(
-    25,3,240,
-    0xf995d0,
-    35,0,-55
-  );
-
-  // Chocolate swirls.
+  box(25,3,240,0xf995d0,-35,0,-55,scene);
+  box(25,3,240,0xf995d0,35,0,-55,scene);
 
   for(let i=0;i<45;i++){
 
-    const swirl = new THREE.Mesh(
+    const swirl=mesh(
       new THREE.TorusGeometry(
-        random(0.5,2),
-        0.07,6,24
+        random(.5,2),.07,6,24
       ),
       new THREE.MeshBasicMaterial({
         color:0xa35c30,
         transparent:true,
-        opacity:0.35
-      })
+        opacity:.35
+      }),
+      random(-19,19),.12,
+      random(-125,15),scene
     );
 
-    swirl.rotation.x = -Math.PI/2;
-
-    swirl.scale.y = random(0.4,0.9);
-
-    swirl.position.set(
-      random(-19,19),
-      0.12,
-      random(-125,15)
-    );
-
-    candyScene.add(swirl);
+    swirl.rotation.x=-Math.PI/2;
+    swirl.scale.y=random(.4,.9);
   }
 
-  // ========================================
-  // CANDY MOUNTAINS
-  // ========================================
+  // FROSTED CANDY MOUNTAINS
 
-  const mountainColors = [
-    0xff82ba,
-    0xa68bff,
-    0x76e5e2,
-    0xfbc477,
-    0xf78ea2
+  const mountainColors=[
+    0xff82ba,0xa68bff,
+    0x76e5e2,0xfbc477,0xf78ea2
   ];
 
   for(let i=0;i<24;i++){
 
-    const side = i%2===0?-1:1;
+    const r=random(5,12);
+    const h=random(8,23);
 
-    const radius = random(5,12);
-    const height = random(8,23);
+    const x=(i%2===0?-1:1)*random(39,60);
+    const z=random(-145,20);
 
-    const x = side*random(39,60);
-    const z = random(-145,20);
+    mesh(
+      new THREE.ConeGeometry(r,h,10),
+      mat(mountainColors[i%5]),
+      x,h/2,z,scene
+    );
 
-    const mountain = new THREE.Mesh(
+    mesh(
       new THREE.ConeGeometry(
-        radius,height,10
+        r*.38,h*.38,10
       ),
-      candyMaterial(
-        mountainColors[
-          i%mountainColors.length
-        ]
-      )
+      mat(0xfff5f5),
+      x,h*.81,z,scene
     );
-
-    mountain.position.set(
-      x,height/2,z
-    );
-
-    candyScene.add(mountain);
-
-    const frosting = new THREE.Mesh(
-      new THREE.ConeGeometry(
-        radius*0.38,
-        height*0.38,
-        10
-      ),
-      candyMaterial(0xfff5f5)
-    );
-
-    frosting.position.set(
-      x,height*0.81,z
-    );
-
-    candyScene.add(frosting);
   }
 
-  // ========================================
   // GIANT LOLLIPOPS
-  // ========================================
 
-  function makeLollipop(x,z,height,color){
-
-    const group = new THREE.Group();
-
-    group.position.set(x,1.5,z);
-
-    candyScene.add(group);
-
-    const stick = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        0.16,0.20,height,10
-      ),
-      candyMaterial(0xfff8e8)
-    );
-
-    stick.position.y = height/2;
-
-    group.add(stick);
-
-    const head = candySphere(
-      1.5,color,0,height,0,group
-    );
-
-    head.scale.z = 0.4;
-
-    const spiralPoints = [];
-
-    for(let i=0;i<75;i++){
-
-      const angle = i/74*Math.PI*5;
-      const radius = i/74*1.3;
-
-      spiralPoints.push(
-        new THREE.Vector3(
-          Math.cos(angle)*radius,
-          height+Math.sin(angle)*radius,
-          0.61
-        )
-      );
-    }
-
-    const curve = new THREE.CatmullRomCurve3(
-      spiralPoints
-    );
-
-    const spiral = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        curve,70,0.08,6,false
-      ),
-      candyMaterial(0xfff9f0)
-    );
-
-    group.add(spiral);
-
-    group.rotation.y = random(
-      -0.8,0.8
-    );
-  }
-
-  const lollipopColors = [
-    0xff306e,
-    0xffbf18,
-    0x854fff,
-    0x23cfe0,
-    0x7bdf42
+  const lollipopColors=[
+    0xff306e,0xffbf18,0x854fff,
+    0x23cfe0,0x7bdf42
   ];
 
   for(let i=0;i<(mobile?18:32);i++){
 
-    const side = i%2===0?-1:1;
+    const x=(i%2===0?-1:1)*random(24,42);
+    const z=random(-130,15);
+    const h=random(4,9);
 
-    makeLollipop(
-      side*random(24,42),
-      random(-130,15),
-      random(4,9),
-      lollipopColors[
-        i%lollipopColors.length
-      ]
+    const group=groupAt(scene,x,1.5,z);
+
+    mesh(
+      new THREE.CylinderGeometry(.16,.2,h,10),
+      mat(0xfff8e8),0,h/2,0,group
     );
-  }
 
-  // ========================================
-  // GIANT CANDY CANES
-  // ========================================
+    sphere(
+      1.5,lollipopColors[i%5],
+      0,h,0,group
+    ).scale.z=.6;
 
-  function makeCandyCane(x,z,height){
+    const points=[];
 
-    const group = new THREE.Group();
+    for(let j=0;j<75;j++){
 
-    group.position.set(x,1.5,z);
-
-    candyScene.add(group);
-
-    const points = [
-      new THREE.Vector3(0,0,0),
-      new THREE.Vector3(0,height*0.4,0),
-      new THREE.Vector3(0,height*0.8,0)
-    ];
-
-    for(let i=0;i<=20;i++){
-
-      const angle =
-        Math.PI-i/20*Math.PI;
+      const a=j/74*Math.PI*5;
+      const r=j/74*1.3;
 
       points.push(
-        new THREE.Vector3(
-          0.9+Math.cos(angle)*0.9,
-          height*0.8+
-          Math.sin(angle)*0.9,
+        V(
+          Math.cos(a)*r,
+          h+Math.sin(a)*r,
+          .65
+        )
+      );
+    }
+
+    mesh(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points),
+        70,.08,6,false
+      ),
+      mat(0xfff9f0),
+      0,0,0,group
+    );
+
+    group.rotation.y=random(-.8,.8);
+  }
+
+  // CANDY CANE FORESTS
+
+  for(let i=0;i<(mobile?12:22);i++){
+
+    const h=random(4,8);
+
+    const group=groupAt(
+      scene,
+      (i%2===0?-1:1)*random(23,35),
+      1.5,
+      random(-130,10)
+    );
+
+    const points=[
+      V(),
+      V(0,h*.4,0),
+      V(0,h*.8,0)
+    ];
+
+    for(let j=0;j<=20;j++){
+
+      const a=Math.PI-j/20*Math.PI;
+
+      points.push(
+        V(
+          .9+Math.cos(a)*.9,
+          h*.8+Math.sin(a)*.9,
           0
         )
       );
     }
 
-    points.push(
-      new THREE.Vector3(
-        1.8,height*0.62,0
-      )
-    );
+    points.push(V(1.8,h*.62,0));
 
-    const curve = new THREE.CatmullRomCurve3(
-      points
-    );
+    const curve=new THREE.CatmullRomCurve3(points);
 
-    const caneColors = [
-      0xfff9f4,
-      0xe92d4d
-    ];
+    const segments=curve.getPoints(24);
 
-    const canePoints = curve.getPoints(24);
-
-    for(let i=0;i<canePoints.length-1;i++){
+    for(let j=0;j<segments.length-1;j++){
 
       cylinderBetween(
-        canePoints[i],
-        canePoints[i+1],
-        0.24,
-        0.24,
-        caneColors[i%2],
+        segments[j],segments[j+1],
+        .24,.24,
+        j%2===0?0xffffff:0xe92d4d,
         group
       );
     }
 
-    group.rotation.y = random(
-      -0.8,0.8
-    );
+    group.rotation.y=random(-.8,.8);
   }
 
-  for(let i=0;i<(mobile?12:22);i++){
-
-    makeCandyCane(
-      (i%2===0?-1:1)*random(23,35),
-      random(-130,10),
-      random(4,8)
-    );
-  }
-
-  // ========================================
   // COTTON CANDY CLOUDS
-  // ========================================
 
   for(let i=0;i<18;i++){
 
-    const cloud = new THREE.Group();
-
-    const cloudColor =
-      i%2===0?0xfff0fa:0xffc6ee;
-
-    for(let j=0;j<5;j++){
-
-      const puff = candySphere(
-        random(1.5,3.5),
-        cloudColor,
-        j*1.8,
-        random(-0.5,0.7),
-        random(-0.5,0.5),
-        cloud
-      );
-
-      puff.scale.y = 0.7;
-    }
-
-    cloud.position.set(
+    const cloud=groupAt(
+      scene,
       random(-65,50),
       random(22,36),
       random(-160,20)
     );
 
-    candyScene.add(cloud);
+    for(let j=0;j<5;j++){
+
+      const puff=sphere(
+        random(1.5,3.5),
+        i%2===0?0xfff0fa:0xffc6ee,
+        j*1.8,
+        random(-.5,.7),
+        random(-.5,.5),cloud
+      );
+
+      puff.scale.y*=.7;
+    }
 
     clouds.push({
       mesh:cloud,
@@ -461,11 +1389,9 @@ function createCandyWorld(){
     });
   }
 
-  // ========================================
-  // DIFFERENT TYPES OF CANDY PLATFORMS
-  // ========================================
+  // CANDY PLATFORMS
 
-  const colors = {
+  const colors={
     chocolate:0x99552e,
     marshmallow:0xffc9da,
     gummy:0x46e873,
@@ -474,64 +1400,52 @@ function createCandyWorld(){
     frosting:0xffd565
   };
 
-  function makePlatform(
-    index,x,top,z,w,d,type
-  ){
+  function platform(x,top,z,w,d,type){
 
-    const group = new THREE.Group();
+    const index=platforms.length;
 
-    group.position.set(
-      x,top-0.6,z
+    const group=groupAt(
+      scene,x,top-.6,z
     );
 
-    candyScene.add(group);
+    const circle=type==='peppermint';
 
     let base;
-    let circle = false;
 
-    if(type==='peppermint'){
+    if(circle){
 
-      circle = true;
-
-      base = new THREE.Mesh(
+      base=mesh(
         new THREE.CylinderGeometry(
           w/2,w/2,1.2,48
         ),
-        candyMaterial(0xfff3f1)
+        mat(0xfff3f1),
+        0,0,0,group
       );
 
-      group.add(base);
-
-      const stripes = new THREE.Group();
+      const stripes=groupAt(group,0,0,0);
 
       for(let i=0;i<10;i++){
 
-        const wedge = new THREE.Mesh(
+        const stripe=mesh(
           new THREE.CircleGeometry(
-            w/2-0.08,
-            8,
+            w/2-.08,8,
             i*Math.PI/5,
             Math.PI/10
           ),
-          candyMaterial(0xef315b)
+          mat(0xef315b),
+          0,.61,0,stripes
         );
 
-        wedge.rotation.x = -Math.PI/2;
-        wedge.position.y = 0.61;
-
-        stripes.add(wedge);
+        stripe.rotation.x=-Math.PI/2;
       }
 
-      group.add(stripes);
       rotating.push(stripes);
 
     }else{
 
-      base = candyBox(
-        w,1.2,d,
-        colors[type],
-        0,0,0,
-        group
+      base=box(
+        w,1.2,d,colors[type],
+        0,0,0,group
       );
 
       if(type==='chocolate'){
@@ -539,199 +1453,117 @@ function createCandyWorld(){
         for(let ix=-1;ix<=1;ix++){
           for(let iz=-1;iz<=1;iz++){
 
-            candyBox(
-              w/3-0.14,
-              0.10,
-              d/3-0.14,
+            box(
+              w/3-.14,.10,d/3-.14,
               0xb87545,
-              ix*w/3,
-              0.65,
-              iz*d/3,
+              ix*w/3,.65,iz*d/3,
               group
             );
           }
         }
       }
 
-      if(type==='marshmallow'){
-
-        base.material.color.setHex(
-          0xffd0e1
-        );
-
-        springs.push({
-          mesh:base,
-          phase:index
-        });
-      }
-
       if(type==='gummy'){
 
-        base.material = new THREE.MeshPhysicalMaterial({
+        base.material=new THREE.MeshPhysicalMaterial({
           color:0x3fef70,
           emissive:0x156e32,
-          emissiveIntensity:0.8,
-          roughness:0.22,
+          emissiveIntensity:.8,
+          roughness:.22,
           clearcoat:1,
           transparent:true,
-          opacity:0.92
+          opacity:.92
         });
 
-        springs.push({
-          mesh:base,
-          phase:index
-        });
+        springs.push(base);
+
+        makeLabel(
+          'SUPER JUMP',
+          scene,x,top+3.5,z,
+          '#64ff83'
+        );
+      }
+
+      if(type==='marshmallow'){
+
+        springs.push(base);
+
+        makeLabel(
+          'BOUNCE',
+          scene,x,top+3.5,z,
+          '#ffbce8'
+        );
       }
 
       if(type==='icecream'){
 
-        base.material.roughness = 0.08;
+        base.material=base.material.clone();
+        base.material.roughness=.08;
 
-        const icing = candyBox(
-          w-0.2,0.12,d-0.2,
+        box(
+          w-.2,.12,d-.2,
           0xe6fbff,
-          0,0.64,0,
-          group
+          0,.64,0,group
         );
 
-        icing.material.roughness = 0.1;
+        makeLabel(
+          'SLIPPERY!',
+          scene,x,top+3.5,z,
+          '#a6efff'
+        );
       }
     }
 
-    const platform = {
-      index,
-      x,
-      top,
-      z,
-      w,
-      d,
-      type,
-      group,
-      circle
-    };
-
-    platforms.push(platform);
-
-    if(type==='gummy'){
-
-      candyLabel(
-        'SUPER JUMP',
-        candyScene,
-        x,top+3.5,z-0.5,
-        '#64ff83'
-      );
-
-    }else if(type==='marshmallow'){
-
-      candyLabel(
-        'BOUNCE',
-        candyScene,
-        x,top+3.2,z-0.5,
-        '#ffbce8'
-      );
-
-    }else if(type==='icecream'){
-
-      candyLabel(
-        'SLIPPERY!',
-        candyScene,
-        x,top+3.2,z-0.5,
-        '#a6efff'
-      );
-    }
-
-    return platform;
+    platforms.push({
+      index,x,top,z,w,d,type,circle,group
+    });
   }
 
-  // THE CANDY LAND COURSE
+  // COMPLETE CANDY LAND OBSTACLE COURSE
 
-  makePlatform(
-    0,0,2.6,5,9,8,'frosting'
-  );
+  platform(0,2.6,5,9,8,'frosting');
+  platform(0,2.6,-4,7.5,7,'chocolate');
+  platform(3,3.1,-13,7,7,'marshmallow');
+  platform(-2,3.7,-22,8,7,'gummy');
+  platform(0,5.8,-32,8,7,'chocolate');
+  platform(4,5.4,-41,7.5,7.5,'peppermint');
+  platform(0,4.7,-50,9,8,'frosting');
+  platform(-4,4.7,-59,8,7,'gummy');
+  platform(0,7,-69,8,8,'icecream');
+  platform(3,6.5,-79,8,8,'peppermint');
+  platform(0,6,-89,8,8,'marshmallow');
+  platform(0,6,-99,10,8,'frosting');
 
-  makePlatform(
-    1,0,2.6,-4,7.5,7,'chocolate'
-  );
-
-  makePlatform(
-    2,3,3.1,-13,7,7,'marshmallow'
-  );
-
-  makePlatform(
-    3,-2,3.7,-22,8,7,'gummy'
-  );
-
-  makePlatform(
-    4,0,5.8,-32,8,7,'chocolate'
-  );
-
-  makePlatform(
-    5,4,5.4,-41,7.5,7.5,'peppermint'
-  );
-
-  makePlatform(
-    6,0,4.7,-50,9,8,'frosting'
-  );
-
-  makePlatform(
-    7,-4,4.7,-59,8,7,'gummy'
-  );
-
-  makePlatform(
-    8,0,7,-69,8,8,'icecream'
-  );
-
-  makePlatform(
-    9,3,6.5,-79,8,8,'peppermint'
-  );
-
-  makePlatform(
-    10,0,6,-89,8,8,'marshmallow'
-  );
-
-  makePlatform(
-    11,0,6,-99,10,8,'frosting'
-  );
-
-  candyLabel(
+  makeLabel(
     'CANDY LAND',
-    candyScene,
-    0,6.5,5,
+    scene,0,6.5,5,
     '#ffe684'
   );
 
-  candyLabel(
+  makeLabel(
     'CHECKPOINT',
-    candyScene,
-    0,8,-50,
+    scene,0,8.5,-50,
     '#ffe684'
   );
 
-  // ========================================
-  // CANDY COLLECTION RINGS
-  // ========================================
+  // GOLDEN CANDY RINGS
 
   for(let i=1;i<=10;i++){
 
-    const p = platforms[i];
+    const p=platforms[i];
 
-    const ring = new THREE.Mesh(
+    const ring=mesh(
       new THREE.TorusGeometry(
-        1.2,0.17,12,32
+        1.2,.17,12,32
       ),
       new THREE.MeshStandardMaterial({
         color:0xffdf45,
         emissive:0xc87900,
         emissiveIntensity:1.4,
-        roughness:0.25
-      })
+        roughness:.25
+      }),
+      p.x,p.top+1.8,p.z,scene
     );
-
-    ring.position.set(
-      p.x,p.top+1.8,p.z
-    );
-
-    candyScene.add(ring);
 
     candyRings.push({
       mesh:ring,
@@ -740,137 +1572,233 @@ function createCandyWorld(){
     });
   }
 
-  // ========================================
   // MOVING CANDY OBSTACLES
-  // ========================================
 
-  for(const index of [5,9]){
+  for(const i of [5,9]){
 
-    const p = platforms[index];
+    const p=platforms[i];
 
-    const group = new THREE.Group();
+    const hazard=groupAt(
+      scene,p.x,p.top+1.2,p.z
+    );
 
-    candyBox(
-      2.3,0.55,0.55,
-      0xff3e68,
-      0,0,0,group
+    box(
+      2.3,.55,.55,
+      0xff3e68,0,0,0,hazard
     );
 
     for(const side of [-1,1]){
 
-      candySphere(
-        0.4,
-        0xfffaf6,
-        side*1.2,0,0,group
+      sphere(
+        .4,0xfffaf6,
+        side*1.2,0,0,hazard
       );
     }
 
-    group.position.set(
-      p.x,p.top+1.2,p.z
-    );
-
-    candyScene.add(group);
-
     hazards.push({
-      mesh:group,
+      mesh:hazard,
       x:p.x,
-      y:p.top+1.2,
-      z:p.z,
-      phase:index
+      phase:i
     });
   }
 
-  // ========================================
-  // CANDY LAND FINAL PORTAL
-  // ========================================
-
-  const exit = new THREE.Group();
-
-  exit.position.set(
-    0,platforms[11].top+2.3,-100
+  const portal=makePortal(
+    scene,0,8.3,-100,2.5
   );
 
-  const exitRing = new THREE.Mesh(
-    new THREE.TorusGeometry(
-      2.5,0.25,12,48
-    ),
-    new THREE.MeshStandardMaterial({
-      color:0xffdd25,
-      emissive:0xff9300,
-      emissiveIntensity:2
-    })
-  );
-
-  exit.add(exitRing);
-
-  const exitOuter = new THREE.Mesh(
-    new THREE.TorusGeometry(
-      2.9,0.07,8,48
-    ),
-    new THREE.MeshBasicMaterial({
-      color:0xfff2a8
-    })
-  );
-
-  exit.add(exitOuter);
-
-  candyScene.add(exit);
-
-  candyLabel(
+  makeLabel(
     'NEXT WORLD',
-    candyScene,
-    0,platforms[11].top+5.5,-100,
+    scene,0,11.5,-100,
     '#ffefa4'
   );
 
-  // Floating sugar particles.
-
-  for(let i=0;i<(mobile?30:65);i++){
-
-    const sparkle = new THREE.Mesh(
-      new THREE.OctahedronGeometry(
-        random(0.04,0.10)
-      ),
-      new THREE.MeshBasicMaterial({
-        color:0xffffff
-      })
-    );
-
-    sparkle.position.set(
-      random(-25,25),
-      random(2,17),
-      random(-115,15)
-    );
-
-    candyScene.add(sparkle);
-
-    sparkles.push({
-      mesh:sparkle,
-      y:sparkle.position.y
-    });
-  }
-
   return {
-    scene:candyScene,
+    scene,
+    chocolate,
     platforms,
     candyRings,
     rotating,
-    hazards,
-    clouds,
-    sparkles,
     springs,
-    chocolatePositions,
-    exit,
-    exitRing,
+    clouds,
+    hazards,
+    portal,
     count:0,
     checkpoint:0,
     grounded:0,
     verticalVelocity:0,
+    horizontalVelocity:V(),
     jumpLatch:false,
-    horizontalVelocity:new THREE.Vector3(),
-    invulnerable:0,
-    completed:false
+    invulnerable:0
   };
+}
+
+// ========================================
+// GAME STATE
+// ========================================
+
+let world='reef';
+let candy=null;
+let playing=false;
+let count=0;
+let invulnerable=0;
+let swimBlend=0;
+let messageTimer;
+let audio;
+
+const velocity=V();
+const previousPosition=V();
+const spawn=V(0,5,5);
+
+const clock=new THREE.Clock();
+
+const keys={};
+
+let completionTimer;
+
+function announce(text,duration=1800){
+
+  clearTimeout(messageTimer);
+
+  $('message').textContent=text;
+
+  messageTimer=setTimeout(()=>{
+    $('message').textContent='';
+  },duration);
+}
+
+// SOUND EFFECTS
+
+function sound(start,end,duration,type='sine'){
+
+  if(!audio||audio.state!=='running')return;
+
+  const oscillator=audio.createOscillator();
+  const gain=audio.createGain();
+  const now=audio.currentTime;
+
+  oscillator.type=type;
+
+  oscillator.frequency.setValueAtTime(
+    start,now
+  );
+
+  oscillator.frequency.exponentialRampToValueAtTime(
+    end,now+duration
+  );
+
+  gain.gain.setValueAtTime(.09,now);
+
+  gain.gain.exponentialRampToValueAtTime(
+    .001,now+duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+
+  oscillator.start();
+  oscillator.stop(now+duration);
+}
+
+function clearKeys(){
+  Object.keys(keys).forEach(k=>keys[k]=false);
+}
+
+function resetMotion(){
+
+  velocity.set(0,0,0);
+
+  player.rotation.set(0,0,0);
+  body.rotation.set(0,0,0);
+
+  swimBlend=0;
+  player.visible=true;
+
+  clearKeys();
+
+  limbs.forEach(limb=>{
+    limb.arm.rotation.set(0,0,0);
+    limb.leg.rotation.set(0,0,0);
+  });
+
+  trail.forEach(b=>{
+    b.life=0;
+    b.mesh.visible=false;
+  });
+}
+
+// ========================================
+// START AND RESPAWN BUBBLE REEF
+// ========================================
+
+function restart(){
+
+  clearTimeout(completionTimer);
+  clearTimeout(messageTimer);
+
+  world='reef';
+  playing=true;
+  count=0;
+
+  reef.add(player);
+
+  helmet.visible=true;
+  tank.visible=true;
+
+  limbs.forEach(limb=>{
+    limb.foot.scale.z=1;
+  });
+
+  spawn.set(0,5,5);
+
+  rings.forEach(r=>{
+    r.collected=false;
+    r.group.visible=true;
+  });
+
+  $('worldName').textContent='Bubble Reef';
+
+  $('score').textContent=
+    'Bubble Rings: 0 / 10';
+
+  $('checkpoint').textContent=
+    'Checkpoint: Start';
+
+  $('upButton').textContent='Swim Up';
+  $('downButton').style.display='';
+
+  $('menuTitle').textContent=
+    'World 1: Bubble Reef';
+
+  $('menu').style.display='none';
+
+  player.position.copy(spawn);
+
+  resetMotion();
+
+  camera.position.copy(
+    spawn.clone().add(V(0,4,10))
+  );
+
+  invulnerable=2;
+
+  announce('Welcome to Bubble Reef!',2500);
+}
+
+function reefRespawn(){
+
+  player.position.copy(spawn);
+
+  resetMotion();
+
+  invulnerable=2;
+
+  camera.position.copy(
+    spawn.clone().add(V(0,4,10))
+  );
+
+  sound(220,70,.4,'triangle');
+
+  announce('Watch out! Try again!');
 }
 
 // ========================================
@@ -879,99 +1807,78 @@ function createCandyWorld(){
 
 function enterCandyLand(){
 
-  if(!candyWorld){
-
-    candyWorld = createCandyWorld();
+  if(!candy){
+    candy=createCandyLand();
   }
 
-  world = 'candy';
+  world='candy';
+  playing=true;
 
-  const c = candyWorld;
+  candy.count=0;
+  candy.checkpoint=0;
 
-  playing = true;
-  finished = false;
+  candy.candyRings.forEach(ring=>{
 
-  c.count = 0;
-  c.checkpoint = 0;
-  c.completed = false;
-
-  c.candyRings.forEach(ring=>{
-
-    ring.collected = false;
-    ring.mesh.visible = true;
+    ring.collected=false;
+    ring.mesh.visible=true;
   });
 
-  c.scene.add(player);
+  candy.scene.add(player);
 
   resetMotion();
 
-  // Remove underwater equipment.
-
-  helmet.visible = false;
-  tank.visible = false;
-
-  document.querySelector('#hud h2').textContent =
-    'Candy Land';
-
-  document.getElementById('score').textContent =
-    'Candy Rings: 0 / 10';
-
-  document.getElementById('checkpoint').textContent =
-    'Checkpoint: Candy Land Start';
-
-  mobileButtons[0].textContent = 'JUMP';
-  mobileButtons[1].style.display = 'none';
-
-  respawnCandy(false);
-
-  sound(250,1000,0.5,'triangle');
-
-  announce(
-    'WELCOME TO CANDY LAND!',
-    3000
-  );
-}
-
-// ========================================
-// CANDY LAND RESPAWNING
-// ========================================
-
-function respawnCandy(showMessage=true){
-
-  const c = candyWorld;
-
-  const p = c.platforms[c.checkpoint];
-
-  player.position.set(
-    p.x,p.top+1.28,p.z
-  );
-
-  player.rotation.set(0,0,0);
-  body.rotation.set(0,0,0);
-
-  c.horizontalVelocity.set(0,0,0);
-  c.verticalVelocity = 0;
-  c.grounded = p.index;
-  c.jumpLatch = !!keys[' '];
-  c.invulnerable = 1.5;
-
-  player.visible = true;
+  helmet.visible=false;
+  tank.visible=false;
 
   limbs.forEach(limb=>{
-
-    limb.arm.rotation.set(0,0,0);
-    limb.leg.rotation.set(0,0,0);
+    limb.foot.scale.z=.6;
   });
+
+  $('worldName').textContent='Candy Land';
+
+  $('score').textContent=
+    'Candy Rings: 0 / 10';
+
+  $('checkpoint').textContent=
+    'Checkpoint: Candy Land Start';
+
+  $('upButton').textContent='JUMP';
+
+  $('downButton').style.display='none';
+
+  candyRespawn(false);
+
+  sound(250,1000,.5,'triangle');
+
+  announce('WELCOME TO CANDY LAND!',3000);
+}
+
+function candyRespawn(showMessage=true){
+
+  const p=candy.platforms[candy.checkpoint];
+
+  player.position.set(
+    p.x,p.top+1.25,p.z
+  );
+
+  resetMotion();
+
+  candy.horizontalVelocity.set(0,0,0);
+
+  candy.verticalVelocity=0;
+  candy.grounded=p.index;
+  candy.jumpLatch=false;
+  candy.invulnerable=1.5;
 
   camera.position.copy(
     player.position.clone().add(
-      new THREE.Vector3(0,5,11)
+      V(0,5,11)
     )
   );
 
   if(showMessage){
 
-    sound(220,75,0.35,'triangle');
+    sound(220,75,.35,'triangle');
 
     announce(
       'Back to your candy checkpoint!',
@@ -980,336 +1887,823 @@ function respawnCandy(showMessage=true){
   }
 }
 
-// ========================================
-// RETURN TO BUBBLE REEF
-// ========================================
+$('play').onclick=()=>{
 
-document.getElementById('play').onclick = ()=>{
+  try{
 
-  if(world==='candy'){
+    if(!audio){
+      const Audio=window.AudioContext||
+        window.webkitAudioContext;
 
-    world = 'reef';
+      audio=new Audio();
+    }
 
-    scene.add(player);
+    audio.resume().catch(()=>{});
 
-    helmet.visible = true;
-    tank.visible = true;
+  }catch(e){}
 
-    document.querySelector('#hud h2').textContent =
-      'Bubble Reef';
+  restart();
 
-    mobileButtons[0].textContent =
-      'Swim Up';
-
-    mobileButtons[1].style.display = '';
-
-    document.getElementById('loading').textContent =
-      'Ready to dive!';
-  }
-
-  originalPlay();
+  sound(300,650,.3);
 };
 
 // ========================================
-// CANDY PLATFORM COLLISION
+// COMPUTER AND MOBILE CONTROLS
 // ========================================
 
-function onCandyPlatform(platform,x,z){
+const aliases={
+  arrowup:'w',
+  arrowdown:'s',
+  arrowleft:'a',
+  arrowright:'d'
+};
 
-  const dx = x-platform.x;
-  const dz = z-platform.z;
+const validKeys=[
+  'w','a','s','d',' ','shift'
+];
 
-  if(platform.circle){
+window.addEventListener(
+  'keydown',e=>{
+
+    const key=e.key.toLowerCase();
+
+    const mapped=aliases[key]||key;
+
+    if(validKeys.includes(mapped)){
+
+      keys[mapped]=true;
+
+      e.preventDefault();
+    }
+  }
+);
+
+window.addEventListener(
+  'keyup',e=>{
+
+    const key=e.key.toLowerCase();
+
+    keys[aliases[key]||key]=false;
+  }
+);
+
+window.addEventListener('blur',clearKeys);
+
+document.addEventListener(
+  'visibilitychange',()=>{
+    if(document.hidden)clearKeys();
+  }
+);
+
+document.querySelectorAll(
+  '[data-key]'
+).forEach(button=>{
+
+  const key=button.dataset.key;
+
+  button.addEventListener(
+    'pointerdown',e=>{
+
+      e.preventDefault();
+
+      button.setPointerCapture(e.pointerId);
+
+      keys[key]=true;
+
+      button.style.background='#00aacc';
+    }
+  );
+
+  function release(){
+
+    keys[key]=false;
+
+    button.style.background='#004c7099';
+  }
+
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+});
+
+// ========================================
+// BUBBLE RING DETECTION
+// ========================================
+
+function passedThroughRing(ring){
+
+  const center=ring.group.position;
+
+  const oldZ=previousPosition.z-center.z;
+  const newZ=player.position.z-center.z;
+
+  const crossed=
+    (oldZ<=0&&newZ>=0)||
+    (oldZ>=0&&newZ<=0);
+
+  if(crossed&&Math.abs(newZ-oldZ)>.0001){
+
+    const f=-oldZ/(newZ-oldZ);
+
+    const x=lerp(
+      previousPosition.x,
+      player.position.x,f
+    );
+
+    const y=lerp(
+      previousPosition.y,
+      player.position.y,f
+    );
+
+    if(
+      Math.hypot(
+        x-center.x,y-center.y
+      )<=3.25
+    )return true;
+  }
+
+  if(
+    Math.abs(player.position.z-center.z)<1.35&&
+    Math.hypot(
+      player.position.x-center.x,
+      player.position.y-center.y
+    )<3.25
+  )return true;
+
+  for(const point of [
+    V(0,1.45,0),
+    V(0,.55,0),
+    V(0,-.65,0)
+  ]){
+
+    body.localToWorld(point);
+
+    if(
+      Math.abs(point.z-center.z)<.9&&
+      Math.hypot(
+        point.x-center.x,
+        point.y-center.y
+      )<3.1
+    )return true;
+  }
+
+  return false;
+}
+
+function faceDirection(v,dt,response=10){
+
+  if(Math.hypot(v.x,v.z)<.15)return;
+
+  const angle=Math.atan2(-v.x,-v.z);
+
+  const difference=Math.atan2(
+    Math.sin(angle-player.rotation.y),
+    Math.cos(angle-player.rotation.y)
+  );
+
+  player.rotation.y+=
+    difference*(1-Math.exp(-dt*response));
+}
+
+function followCamera(dt,offset,lookAhead){
+
+  const desired=player.position.clone().add(offset);
+
+  camera.position.lerp(
+    desired,1-Math.exp(-dt*7)
+  );
+
+  camera.lookAt(
+    player.position.x,
+    player.position.y+.3,
+    player.position.z-lookAhead
+  );
+}
+
+// ========================================
+// BUBBLE REEF PHYSICS AND ANIMATION
+// ========================================
+
+function updateReef(dt,t){
+
+  // Water surface and sunlight.
+
+  for(let i=0;i<waterPositions.count;i++){
+
+    waterPositions.setZ(
+      i,
+      Math.sin(
+        waterPositions.getX(i)*.3+t*.8
+      )*.12+
+      Math.cos(
+        waterPositions.getY(i)*.2+t
+      )*.15
+    );
+  }
+
+  waterPositions.needsUpdate=true;
+
+  lightBeams.forEach((beam,i)=>{
+
+    beam.material.opacity=
+      .025+Math.sin(t*.5+i)*.012;
+  });
+
+  weeds.forEach(weed=>{
+
+    weed.group.rotation.z=
+      Math.sin(t*1.1+weed.phase)*.12;
+
+    weed.group.rotation.x=
+      Math.cos(t*.8+weed.phase)*.07;
+  });
+
+  fishSchools.forEach(school=>{
+
+    const a=t*.23+school.phase;
+
+    school.group.position.set(
+      school.center.x+Math.sin(a)*5,
+      school.center.y+Math.sin(a*.7)*1.3,
+      school.center.z+Math.cos(a)*7
+    );
+
+    school.group.rotation.y=Math.atan2(
+      -Math.cos(a)*5,Math.sin(a)*7
+    );
+
+    school.members.forEach((member,j)=>{
+
+      member.tail.rotation.y=
+        Math.sin(t*11+j)*.65;
+
+      member.fish.position.y=
+        member.offset.y+
+        Math.sin(t*2+j)*.15;
+    });
+  });
+
+  particles.position.y=Math.sin(t*.1)*.55;
+  particles.position.x=Math.sin(t*.07)*.4;
+
+  bubbles.forEach((bubble,i)=>{
+
+    bubble.position.y+=dt*(.5+(i%5)*.2);
+
+    bubble.position.x+=
+      Math.sin(t*1.5+i)*dt*.08;
+
+    if(bubble.position.y>26){
+      bubble.position.y=0;
+    }
+  });
+
+  jellyfish.forEach((j,i)=>{
+
+    j.mesh.position.x=
+      j.base.x+Math.sin(t*.9+i)*4;
+
+    j.mesh.position.y=
+      j.base.y+Math.sin(t*1.5+i)*1.4;
+
+    j.mesh.scale.y=
+      1+Math.sin(t*3+i)*.12;
+
+    j.bell.scale.x=
+      1+Math.sin(t*3+i)*.07;
+
+    j.bell.scale.z=j.bell.scale.x;
+
+    j.tentacles.forEach((tentacle,k)=>{
+
+      tentacle.rotation.z=
+        Math.sin(t*2+k+i)*.17;
+
+      tentacle.rotation.x=
+        Math.cos(t*2+k+i)*.13;
+    });
+  });
+
+  rings.forEach((ring,i)=>{
+
+    ring.torus.material.emissiveIntensity=
+      1.1+Math.sin(t*3+i)*.4;
+  });
+
+  animatePortal(reefPortal,t);
+
+  trail.forEach(b=>{
+
+    if(b.life<=0)return;
+
+    b.life-=dt;
+
+    b.mesh.position.addScaledVector(
+      b.drift,dt
+    );
+
+    b.mesh.material.opacity=
+      Math.max(0,b.life/1.5)*.65;
+
+    if(b.life<=0)b.mesh.visible=false;
+  });
+
+  if(!playing){
+
+    camera.lookAt(
+      player.position.x,
+      player.position.y+.5,
+      player.position.z
+    );
+
+    return;
+  }
+
+  invulnerable=Math.max(
+    0,invulnerable-dt
+  );
+
+  previousPosition.copy(player.position);
+
+  const move=V(
+    (keys.d?1:0)-(keys.a?1:0),
+    (keys[' ']?1:0)-(keys.shift?1:0),
+    (keys.s?1:0)-(keys.w?1:0)
+  );
+
+  const moving=move.lengthSq()>0;
+
+  if(moving)move.normalize();
+
+  velocity.lerp(
+    move.multiplyScalar(6.5),
+    1-Math.exp(-dt*(moving?12:20))
+  );
+
+  if(!moving&&velocity.length()<.08){
+
+    velocity.set(0,0,0);
+  }
+
+  player.position.addScaledVector(
+    velocity,dt
+  );
+
+  player.position.x=clamp(
+    player.position.x,-35,35
+  );
+
+  player.position.y=clamp(
+    player.position.y,1.8,20
+  );
+
+  player.position.z=clamp(
+    player.position.z,-145,15
+  );
+
+  faceDirection(velocity,dt);
+
+  const horizontalSpeed=Math.hypot(
+    velocity.x,velocity.z
+  );
+
+  swimBlend=lerp(
+    swimBlend,
+    moving?1:0,
+    1-Math.exp(-dt*7)
+  );
+
+  let pitch=0;
+
+  if(velocity.length()>.15){
+
+    pitch=-Math.PI/2+
+      Math.atan2(
+        velocity.y,horizontalSpeed
+      );
+  }
+
+  body.rotation.x=lerp(
+    body.rotation.x,
+    moving?pitch:0,
+    1-Math.exp(-dt*7)
+  );
+
+  body.rotation.z=
+    Math.sin(t*4)*.055*swimBlend;
+
+  limbs.forEach(limb=>{
+
+    const phase=t*5+
+      (limb.side===1?Math.PI:0);
+
+    limb.arm.rotation.x=
+      swimBlend*
+      (-1.3+Math.sin(phase)*1.05);
+
+    limb.arm.rotation.z=
+      limb.side*(.18+swimBlend*.4);
+
+    limb.leg.rotation.x=
+      Math.sin(
+        t*10+
+        (limb.side===1?Math.PI:0)
+      )*.48*swimBlend;
+
+    limb.leg.rotation.z=limb.side*.07;
+  });
+
+  if(moving){
+
+    trailTimer+=dt;
+
+    if(trailTimer>.09){
+
+      const b=trail[trailIndex];
+
+      trailIndex=(trailIndex+1)%trail.length;
+      trailTimer=0;
+
+      b.mesh.position.copy(player.position);
+
+      b.mesh.position.addScaledVector(
+        velocity,-.15
+      );
+
+      b.mesh.position.add(
+        V(
+          random(-.35,.35),
+          random(-.35,.35),
+          random(-.35,.35)
+        )
+      );
+
+      b.mesh.scale.setScalar(
+        random(.8,2.2)
+      );
+
+      b.drift.copy(velocity).multiplyScalar(-.08);
+      b.drift.y+=.8;
+      b.life=1.5;
+      b.mesh.visible=true;
+      b.mesh.material.opacity=.65;
+    }
+
+  }else{
+
+    trailTimer=0;
+  }
+
+  player.visible=invulnerable<=0||
+    Math.floor(t*10)%2===0;
+
+  player.updateMatrixWorld(true);
+
+  rings.forEach(ring=>{
+
+    if(ring.collected)return;
+
+    if(passedThroughRing(ring)){
+
+      ring.collected=true;
+      ring.group.visible=false;
+
+      count++;
+
+      $('score').textContent=
+        'Bubble Rings: '+count+' / 10';
+
+      sound(450,900,.22);
+
+      announce(
+        'Bubble Ring! '+count+' / 10',
+        1000
+      );
+
+      if(count===5){
+
+        spawn.copy(player.position);
+
+        $('checkpoint').textContent=
+          'Checkpoint: Midway';
+
+        sound(500,1100,.4);
+
+        announce(
+          'Midway checkpoint saved!',
+          2200
+        );
+      }
+
+      if(count===10){
+
+        announce(
+          'All rings collected! Find the golden portal!',
+          3500
+        );
+      }
+    }
+  });
+
+  if(invulnerable<=0){
+
+    for(const j of jellyfish){
+
+      if(
+        player.position.distanceTo(
+          j.mesh.position
+        )<1.45
+      ){
+
+        reefRespawn();
+        break;
+      }
+    }
+  }
+
+  // TRANSITION TO WORLD 2
+
+  if(
+    player.position.distanceTo(
+      reefPortal.group.position
+    )<3.1
+  ){
+
+    if(count===10){
+
+      enterCandyLand();
+
+      return;
+
+    }else if(!$('message').textContent){
+
+      announce('Collect all 10 rings first!');
+    }
+  }
+
+  followCamera(dt,V(0,4,10),3);
+}
+
+// ========================================
+// CANDY LAND PLATFORM COLLISIONS
+// ========================================
+
+function insidePlatform(p,x,z){
+
+  const dx=x-p.x;
+  const dz=z-p.z;
+
+  if(p.circle){
 
     return Math.hypot(dx,dz)<
-      platform.w/2+0.20;
+      p.w/2+.2;
   }
 
   return (
-    Math.abs(dx)<platform.w/2+0.15 &&
-    Math.abs(dz)<platform.d/2+0.15
+    Math.abs(dx)<p.w/2+.15&&
+    Math.abs(dz)<p.d/2+.15
   );
 }
 
 function collectCandyRing(index){
 
-  const c = candyWorld;
-
-  const ring = c.candyRings.find(
-    item=>item.platform===index
+  const ring=candy.candyRings.find(
+    r=>r.platform===index
   );
 
-  if(!ring || ring.collected) return;
+  if(!ring||ring.collected)return;
 
-  ring.collected = true;
-  ring.mesh.visible = false;
+  ring.collected=true;
+  ring.mesh.visible=false;
 
-  c.count++;
+  candy.count++;
 
-  document.getElementById('score').textContent =
-    'Candy Rings: '+c.count+' / 10';
+  $('score').textContent=
+    'Candy Rings: '+candy.count+' / 10';
 
-  sound(500,950,0.18,'triangle');
+  sound(500,950,.18,'triangle');
 
   announce(
-    'Candy Ring! '+c.count+' / 10',
+    'Candy Ring! '+candy.count+' / 10',
     1000
   );
 }
 
 // ========================================
-// CANDY LAND GAME LOOP
+// CANDY LAND PHYSICS AND ANIMATION
 // ========================================
 
 function updateCandy(dt,t){
 
-  const c = candyWorld;
+  const c=candy;
 
-  // Animated chocolate river.
-
-  const positions = c.chocolatePositions;
+  const positions=
+    c.chocolate.geometry.attributes.position;
 
   for(let i=0;i<positions.count;i++){
 
     positions.setZ(
       i,
       Math.sin(
-        positions.getX(i)*0.25+t
-      )*0.08+
+        positions.getX(i)*.25+t
+      )*.08+
       Math.cos(
-        positions.getY(i)*0.18+t*0.7
-      )*0.06
+        positions.getY(i)*.18+t*.7
+      )*.06
     );
   }
 
-  positions.needsUpdate = true;
+  positions.needsUpdate=true;
 
-  c.rotating.forEach(mesh=>{
+  c.rotating.forEach(object=>{
+    object.rotation.y+=dt*.5;
+  });
 
-    mesh.rotation.y += dt*0.5;
+  c.springs.forEach((object,i)=>{
+    object.scale.y=
+      1+Math.sin(t*3+i)*.035;
   });
 
   c.clouds.forEach((cloud,i)=>{
 
-    cloud.mesh.position.x =
+    cloud.mesh.position.x=
       cloud.startX+
-      Math.sin(t*0.08+i)*2.5;
-  });
-
-  c.sparkles.forEach((sparkle,i)=>{
-
-    sparkle.mesh.position.y =
-      sparkle.y+
-      Math.sin(t*1.5+i)*0.5;
-
-    sparkle.mesh.rotation.y += dt;
-  });
-
-  c.springs.forEach(spring=>{
-
-    spring.mesh.scale.y =
-      1+Math.sin(
-        t*3+spring.phase
-      )*0.035;
+      Math.sin(t*.08+i)*2.5;
   });
 
   c.candyRings.forEach((ring,i)=>{
 
-    if(ring.collected) return;
+    if(ring.collected)return;
 
-    ring.mesh.rotation.y = t*1.3;
-    ring.mesh.rotation.z =
-      Math.sin(t+i)*0.15;
+    ring.mesh.rotation.y=t*1.3;
+
+    ring.mesh.rotation.z=
+      Math.sin(t+i)*.15;
   });
 
   c.hazards.forEach(hazard=>{
 
-    hazard.mesh.position.x =
+    hazard.mesh.position.x=
       hazard.x+
       Math.sin(t*1.3+hazard.phase)*2;
 
-    hazard.mesh.rotation.y =
+    hazard.mesh.rotation.y=
       t*1.4+hazard.phase;
   });
 
-  c.exit.rotation.z = t*0.25;
+  animatePortal(c.portal,t);
 
-  c.exitRing.material.emissiveIntensity =
-    2+Math.sin(t*2)*0.4;
+  if(!playing)return;
 
-  if(c.completed || !playing){
-
-    renderer.render(c.scene,camera);
-
-    return;
-  }
-
-  c.invulnerable = Math.max(
+  c.invulnerable=Math.max(
     0,c.invulnerable-dt
   );
 
-  // ========================================
   // RUNNING CONTROLS
-  // ========================================
 
-  const move = new THREE.Vector3(
+  const move=V(
     (keys.d?1:0)-(keys.a?1:0),
     0,
     (keys.s?1:0)-(keys.w?1:0)
   );
 
-  const moving = move.lengthSq()>0;
+  const moving=move.lengthSq()>0;
 
-  if(moving) move.normalize();
+  if(moving)move.normalize();
 
-  const groundPlatform =
-    c.platforms[c.grounded];
+  const ground=c.platforms[c.grounded];
 
-  const slippery =
-    groundPlatform &&
-    groundPlatform.type==='icecream';
-
-  const speed = slippery?8.5:7.5;
-
-  const response = slippery?2.4:14;
+  const slippery=ground&&
+    ground.type==='icecream';
 
   c.horizontalVelocity.lerp(
-    move.clone().multiplyScalar(speed),
-    1-Math.exp(-dt*response)
+    move.multiplyScalar(slippery?8.5:7.5),
+    1-Math.exp(-dt*(slippery?2.4:14))
   );
 
   if(
-    !moving &&
-    !slippery &&
-    c.horizontalVelocity.length()<0.08
+    !moving&&!slippery&&
+    c.horizontalVelocity.length()<.08
   ){
 
     c.horizontalVelocity.set(0,0,0);
   }
 
-  // ========================================
-  // JUMPING AND SPECIAL BOUNCES
-  // ========================================
+  // JUMPING
 
-  const jumpPressed = !!keys[' '];
+  const jumpPressed=!!keys[' '];
 
   if(
-    jumpPressed &&
-    !c.jumpLatch &&
+    jumpPressed&&
+    !c.jumpLatch&&
     c.grounded>=0
   ){
 
-    const p = c.platforms[c.grounded];
+    let power=9.8;
 
-    let jumpPower = 9.8;
+    if(ground.type==='marshmallow'){
 
-    if(p.type==='marshmallow'){
-
-      jumpPower = 12.5;
+      power=12.5;
 
       announce('MARSHMALLOW BOUNCE!',900);
 
-      sound(250,650,0.22,'triangle');
+      sound(250,650,.22,'triangle');
 
-    }else if(p.type==='gummy'){
+    }else if(ground.type==='gummy'){
 
-      jumpPower = 15.5;
+      power=15.5;
 
       announce('SUPER GUMMY JUMP!',1000);
 
-      sound(180,1100,0.35,'triangle');
+      sound(180,1100,.35,'triangle');
 
     }else{
 
-      sound(240,420,0.12,'triangle');
+      sound(240,420,.12,'triangle');
     }
 
-    c.verticalVelocity = jumpPower;
-
-    c.grounded = -1;
+    c.verticalVelocity=power;
+    c.grounded=-1;
   }
 
-  c.jumpLatch = jumpPressed;
+  c.jumpLatch=jumpPressed;
 
-  const FOOT_OFFSET = 1.25;
+  const FOOT_OFFSET=1.25;
 
-  const previousFeet =
+  const oldFeet=
     player.position.y-FOOT_OFFSET;
 
-  // Gravity.
+  // GRAVITY
 
-  c.verticalVelocity -= 17*dt;
+  c.verticalVelocity-=17*dt;
 
-  player.position.x +=
+  player.position.x+=
     c.horizontalVelocity.x*dt;
 
-  player.position.z +=
+  player.position.z+=
     c.horizontalVelocity.z*dt;
 
-  player.position.y +=
+  player.position.y+=
     c.verticalVelocity*dt;
 
-  player.position.x = THREE.MathUtils.clamp(
+  player.position.x=clamp(
     player.position.x,-35,35
   );
 
-  player.position.z = THREE.MathUtils.clamp(
+  player.position.z=clamp(
     player.position.z,-115,15
   );
 
-  const newFeet =
+  const newFeet=
     player.position.y-FOOT_OFFSET;
 
-  c.grounded = -1;
+  c.grounded=-1;
 
-  // ========================================
-  // LANDING ON CANDY PLATFORMS
-  // ========================================
+  // PLATFORM LANDING
 
   if(c.verticalVelocity<=0){
 
-    let landing = null;
+    let landing=null;
 
     for(const p of c.platforms){
 
       if(
-        previousFeet>=p.top-0.10 &&
-        newFeet<=p.top &&
-        onCandyPlatform(
+        oldFeet>=p.top-.10&&
+        newFeet<=p.top&&
+        insidePlatform(
           p,
           player.position.x,
           player.position.z
         )
       ){
 
-        if(!landing || p.top>landing.top){
+        if(!landing||p.top>landing.top){
 
-          landing = p;
+          landing=p;
         }
       }
     }
 
     if(landing){
 
-      player.position.y =
+      player.position.y=
         landing.top+FOOT_OFFSET;
 
-      c.verticalVelocity = 0;
-
-      c.grounded = landing.index;
+      c.verticalVelocity=0;
+      c.grounded=landing.index;
 
       collectCandyRing(landing.index);
 
+      // MIDWAY CHECKPOINT
+
       if(
-        landing.index===6 &&
+        landing.index===6&&
         c.checkpoint!==6
       ){
 
-        c.checkpoint = 6;
+        c.checkpoint=6;
 
-        document.getElementById(
-          'checkpoint'
-        ).textContent =
+        $('checkpoint').textContent=
           'Checkpoint: Candy Midway';
 
         announce(
@@ -1317,17 +2711,17 @@ function updateCandy(dt,t){
           2200
         );
 
-        sound(450,1300,0.45);
+        sound(450,1300,.45);
       }
     }
   }
 
-  // Collect nearby rings while jumping.
+  // Collect nearby candy rings.
 
   c.candyRings.forEach(ring=>{
 
     if(
-      !ring.collected &&
+      !ring.collected&&
       player.position.distanceTo(
         ring.mesh.position
       )<1.8
@@ -1337,88 +2731,59 @@ function updateCandy(dt,t){
     }
   });
 
-  // ========================================
-  // RUNNING ANIMATION
-  // ========================================
+  // RUNNING AND JUMPING ANIMATIONS
 
-  const horizontalSpeed =
-    c.horizontalVelocity.length();
+  faceDirection(
+    c.horizontalVelocity,dt,12
+  );
 
-  if(horizontalSpeed>0.15){
+  const airborne=c.grounded<0;
 
-    const angle = Math.atan2(
-      -c.horizontalVelocity.x,
-      -c.horizontalVelocity.z
-    );
-
-    const difference = Math.atan2(
-      Math.sin(angle-player.rotation.y),
-      Math.cos(angle-player.rotation.y)
-    );
-
-    player.rotation.y +=
-      difference*
-      (1-Math.exp(-dt*12));
-  }
-
-  const airborne = c.grounded<0;
-
-  body.rotation.x = THREE.MathUtils.lerp(
+  body.rotation.x=lerp(
     body.rotation.x,
-    airborne?0.12:
-    (moving?-0.12:0),
+    airborne?.12:(moving?-.12:0),
     1-Math.exp(-dt*10)
   );
 
-  body.rotation.z = 0;
+  body.rotation.z=0;
 
   limbs.forEach(limb=>{
 
-    const phase =
-      t*11+
+    const phase=t*11+
       (limb.side===1?Math.PI:0);
 
     if(airborne){
 
-      limb.arm.rotation.x = -0.75;
-      limb.leg.rotation.x =
-        limb.side*0.3;
+      limb.arm.rotation.x=-.75;
+      limb.leg.rotation.x=limb.side*.3;
 
     }else{
 
-      limb.arm.rotation.x =
-        moving?Math.sin(phase)*0.75:0;
+      limb.arm.rotation.x=
+        moving?Math.sin(phase)*.75:0;
 
-      limb.leg.rotation.x =
-        moving?-Math.sin(phase)*0.8:0;
+      limb.leg.rotation.x=
+        moving?-Math.sin(phase)*.8:0;
     }
 
-    limb.arm.rotation.z =
-      limb.side*0.1;
-
-    limb.leg.rotation.z = 0;
+    limb.arm.rotation.z=limb.side*.1;
+    limb.leg.rotation.z=0;
   });
 
-  player.visible =
-    c.invulnerable<=0 ||
+  player.visible=
+    c.invulnerable<=0||
     Math.floor(t*10)%2===0;
 
-  // ========================================
-  // CHOCOLATE RIVER HAZARD
-  // ========================================
+  // CHOCOLATE RIVER
 
   if(player.position.y<1.35){
 
-    announce('Splash! Chocolate river!',1200);
-
-    respawnCandy();
-
-    renderer.render(c.scene,camera);
+    candyRespawn();
 
     return;
   }
 
-  // Moving candy obstacle collisions.
+  // CANDY OBSTACLE COLLISIONS
 
   if(c.invulnerable<=0){
 
@@ -1430,69 +2795,61 @@ function updateCandy(dt,t){
         )<1.25
       ){
 
-        respawnCandy();
-
-        renderer.render(c.scene,camera);
+        candyRespawn();
 
         return;
       }
     }
   }
 
-  // ========================================
-  // CANDY LAND FINAL CHECKPOINT
-  // ========================================
+  // FINAL CANDY LAND PORTAL
 
   if(
     player.position.distanceTo(
-      c.exit.position
+      c.portal.group.position
     )<2.35
   ){
 
     if(c.count===10){
 
-      c.completed = true;
-      playing = false;
-      finished = true;
+      playing=false;
 
-      player.visible = true;
+      player.visible=true;
 
-      document.getElementById(
-        'checkpoint'
-      ).textContent =
+      $('checkpoint').textContent=
         'Checkpoint: Candy Complete';
 
-      sound(450,1500,0.75);
+      sound(450,1500,.75);
 
       clearTimeout(messageTimer);
 
-      message.textContent =
+      $('message').textContent=
         'CANDY LAND COMPLETE!';
 
-      setTimeout(()=>{
+      completionTimer=setTimeout(()=>{
 
-        document.getElementById(
-          'menuTitle'
-        ).textContent =
-          'Candy Land Complete!';
+        $('menuTitle').textContent=
+          'Congratulations!';
 
-        document.getElementById(
-          'play'
-        ).textContent =
+        $('instructions').textContent=
+          'You completed Bubble Reef and Candy Land!';
+
+        $('controlText').textContent=
+          'More exciting worlds are coming soon.';
+
+        $('play').textContent=
           'PLAY AGAIN';
 
-        loading.textContent =
-          'Another exciting world is coming soon!';
+        $('loading').textContent=
+          'Next adventure coming soon!';
 
-        document.getElementById(
-          'menu'
-        ).style.display = 'flex';
+        $('menu').style.display='flex';
 
-        message.textContent = '';
+        $('message').textContent='';
 
       },2200);
 
-    }else if(!message.textContent){
+    }else if(!$('message').textContent){
 
       announce(
         'Collect all 10 candy rings first!',
@@ -1501,489 +2858,40 @@ function updateCandy(dt,t){
     }
   }
 
-  // ========================================
-  // CANDY LAND CAMERA
-  // ========================================
-
-  const desired =
-    player.position.clone().add(
-      new THREE.Vector3(0,5,11)
-    );
-
-  camera.position.lerp(
-    desired,
-    1-Math.exp(-dt*7)
-  );
-
-  camera.lookAt(
-    player.position.x,
-    player.position.y+0.2,
-    player.position.z-4
-  );
-
-  renderer.render(c.scene,camera);
+  followCamera(dt,V(0,5,11),4);
 }
 
 // ========================================
 // MAIN GAME LOOP
 // ========================================
 
+camera.position.set(0,9,15);
+
 function animate(){
 
   requestAnimationFrame(animate);
 
-  const dt = Math.min(
-    clock.getDelta(),0.05
-  );
+  const dt=Math.min(clock.getDelta(),.05);
+  const t=clock.elapsedTime;
 
-  const t = clock.elapsedTime;
+  if(world==='reef'){
 
-  // Run the correct environment.
-
-  if(world==='candy'){
-
-    updateCandy(dt,t);
-
-    return;
-  }
-
-  // ========================================
-  // ORIGINAL BUBBLE REEF ENVIRONMENT
-  // ========================================
-
-  for(let i=0;i<waterPositions.count;i++){
-
-    const x = waterPositions.getX(i);
-    const y = waterPositions.getY(i);
-
-    waterPositions.setZ(
-      i,
-      Math.sin(x*0.3+t*0.8)*0.12+
-      Math.cos(y*0.2+t)*0.15
-    );
-  }
-
-  waterPositions.needsUpdate = true;
-
-  lightBeams.forEach((beam,i)=>{
-
-    beam.material.opacity =
-      0.025+Math.sin(t*0.5+i)*0.012;
-  });
-
-  weeds.forEach(weed=>{
-
-    weed.group.rotation.z =
-      Math.sin(t*1.1+weed.phase)*0.12;
-
-    weed.group.rotation.x =
-      Math.cos(t*0.8+weed.phase)*0.07;
-  });
-
-  fishSchools.forEach((school,i)=>{
-
-    const angle =
-      t*0.23+school.phase;
-
-    school.group.position.set(
-      school.center.x+Math.sin(angle)*5,
-      school.center.y+
-        Math.sin(angle*0.7)*1.3,
-      school.center.z+Math.cos(angle)*7
-    );
-
-    school.group.rotation.y =
-      Math.atan2(
-        -Math.cos(angle)*5,
-        Math.sin(angle)*7
-      );
-
-    school.members.forEach((member,j)=>{
-
-      member.tail.rotation.y =
-        Math.sin(t*11+j)*0.65;
-
-      member.fish.position.y =
-        member.offset.y+
-        Math.sin(t*2+j)*0.15;
-    });
-  });
-
-  particles.position.y =
-    Math.sin(t*0.1)*0.55;
-
-  particles.position.x =
-    Math.sin(t*0.07)*0.4;
-
-  bubbles.forEach((bubble,i)=>{
-
-    bubble.position.y +=
-      dt*(0.5+(i%5)*0.2);
-
-    bubble.position.x +=
-      Math.sin(t*1.5+i)*dt*0.08;
-
-    if(bubble.position.y>26){
-
-      bubble.position.y = 0;
-    }
-  });
-
-  jellyfish.forEach((j,i)=>{
-
-    j.mesh.position.x =
-      j.base.x+
-      Math.sin(t*0.9+i)*4;
-
-    j.mesh.position.y =
-      j.base.y+
-      Math.sin(t*1.5+i)*1.4;
-
-    j.mesh.scale.y =
-      1+Math.sin(t*3+i)*0.12;
-
-    j.bell.scale.x =
-      1+Math.sin(t*3+i)*0.07;
-
-    j.bell.scale.z =
-      j.bell.scale.x;
-
-    j.tentacles.forEach((tentacle,k)=>{
-
-      tentacle.rotation.z =
-        Math.sin(t*2+k+i)*0.17;
-
-      tentacle.rotation.x =
-        Math.cos(t*2+k+i)*0.13;
-    });
-  });
-
-  rings.forEach((ring,i)=>{
-
-    ring.torus.material.emissiveIntensity =
-      1.1+Math.sin(t*3+i)*0.4;
-  });
-
-  portal.rotation.z = t*0.3;
-
-  portalRing.material.emissiveIntensity =
-    2+Math.sin(t*2)*0.45;
-
-  portalSparks.forEach((spark,i)=>{
-
-    const angle =
-      t*0.6+i/18*Math.PI*2;
-
-    const radius =
-      3.8+Math.sin(t*2+i)*0.3;
-
-    spark.position.set(
-      Math.cos(angle)*radius,
-      Math.sin(angle)*radius,
-      Math.sin(t+i)*0.2
-    );
-  });
-
-  trail.forEach(bubble=>{
-
-    if(bubble.life<=0) return;
-
-    bubble.life -= dt;
-
-    bubble.mesh.position.addScaledVector(
-      bubble.drift,dt
-    );
-
-    bubble.mesh.material.opacity =
-      Math.max(0,bubble.life/1.5)*0.65;
-
-    if(bubble.life<=0){
-
-      bubble.mesh.visible = false;
-    }
-  });
-
-  if(playing && !finished){
-
-    invulnerable = Math.max(
-      0,invulnerable-dt
-    );
-
-    previousPosition.copy(
-      player.position
-    );
-
-    // Original swimming controls.
-
-    const move = new THREE.Vector3(
-      (keys.d?1:0)-(keys.a?1:0),
-      (keys[' ']?1:0)-(keys.shift?1:0),
-      (keys.s?1:0)-(keys.w?1:0)
-    );
-
-    const moving =
-      move.lengthSq()>0;
-
-    if(moving) move.normalize();
-
-    const targetVelocity =
-      move.clone().multiplyScalar(6.5);
-
-    const responsiveness =
-      moving?12:20;
-
-    velocity.lerp(
-      targetVelocity,
-      1-Math.exp(-dt*responsiveness)
-    );
-
-    if(
-      !moving &&
-      velocity.length()<0.08
-    ){
-
-      velocity.set(0,0,0);
-    }
-
-    player.position.addScaledVector(
-      velocity,dt
-    );
-
-    player.position.x =
-      THREE.MathUtils.clamp(
-        player.position.x,-35,35
-      );
-
-    player.position.y =
-      THREE.MathUtils.clamp(
-        player.position.y,1.8,20
-      );
-
-    player.position.z =
-      THREE.MathUtils.clamp(
-        player.position.z,-145,15
-      );
-
-    const horizontalSpeed = Math.hypot(
-      velocity.x,velocity.z
-    );
-
-    if(horizontalSpeed>0.2){
-
-      const angle = Math.atan2(
-        -velocity.x,-velocity.z
-      );
-
-      const difference = Math.atan2(
-        Math.sin(angle-player.rotation.y),
-        Math.cos(angle-player.rotation.y)
-      );
-
-      player.rotation.y +=
-        difference*
-        (1-Math.exp(-dt*10));
-    }
-
-    swimBlend = THREE.MathUtils.lerp(
-      swimBlend,
-      moving?1:0,
-      1-Math.exp(-dt*7)
-    );
-
-    let targetPitch = 0;
-
-    if(velocity.length()>0.15){
-
-      const elevation = Math.atan2(
-        velocity.y,
-        horizontalSpeed
-      );
-
-      targetPitch =
-        -Math.PI/2+elevation;
-    }
-
-    body.rotation.x = THREE.MathUtils.lerp(
-      body.rotation.x,
-      moving?targetPitch:0,
-      1-Math.exp(-dt*7)
-    );
-
-    body.rotation.z =
-      Math.sin(t*4)*0.055*swimBlend;
-
-    limbs.forEach(limb=>{
-
-      const phase =
-        t*5+
-        (limb.side===1?Math.PI:0);
-
-      limb.arm.rotation.x =
-        swimBlend*
-        (-1.3+Math.sin(phase)*1.05);
-
-      limb.arm.rotation.z =
-        limb.side*
-        (0.18+swimBlend*0.4);
-
-      limb.leg.rotation.x =
-        Math.sin(
-          t*10+
-          (limb.side===1?Math.PI:0)
-        )*0.48*swimBlend;
-
-      limb.leg.rotation.z =
-        limb.side*0.07;
-    });
-
-    if(moving){
-
-      trailTimer += dt;
-
-      if(trailTimer>0.09){
-
-        emitBubble();
-        trailTimer = 0;
-      }
-
-    }else{
-
-      trailTimer = 0;
-    }
-
-    player.visible =
-      invulnerable<=0 ||
-      Math.floor(t*10)%2===0;
-
-    player.updateMatrixWorld(true);
-
-    // Original bubble ring collection.
-
-    rings.forEach(ring=>{
-
-      if(ring.collected) return;
-
-      if(passedThroughRing(ring)){
-
-        ring.collected = true;
-        ring.group.visible = false;
-
-        count++;
-
-        updateScore();
-
-        sound(450,900,0.22);
-
-        announce(
-          'Bubble Ring! '+count+' / 10',
-          1000
-        );
-
-        if(count===5){
-
-          spawn.copy(player.position);
-
-          document.getElementById(
-            'checkpoint'
-          ).textContent =
-            'Checkpoint: Midway';
-
-          sound(500,1100,0.4);
-
-          announce(
-            'Midway checkpoint saved!',
-            2200
-          );
-        }
-
-        if(count===rings.length){
-
-          announce(
-            'All rings collected! Find the golden portal!',
-            3500
-          );
-        }
-      }
-    });
-
-    // Original jellyfish collisions.
-
-    if(invulnerable<=0){
-
-      for(const j of jellyfish){
-
-        if(
-          player.position.distanceTo(
-            j.mesh.position
-          )<1.45
-        ){
-
-          respawn();
-
-          break;
-        }
-      }
-    }
-
-    // ========================================
-    // TRANSITION FROM REEF TO CANDY LAND
-    // ========================================
-
-    if(
-      player.position.distanceTo(
-        portal.position
-      )<3.1
-    ){
-
-      if(count===rings.length){
-
-        enterCandyLand();
-
-        return;
-
-      }else if(!message.textContent){
-
-        announce(
-          'Collect all 10 rings first!'
-        );
-      }
-    }
-
-    // Original underwater camera.
-
-    const desired =
-      player.position.clone().add(
-        new THREE.Vector3(0,4,10)
-      );
-
-    camera.position.lerp(
-      desired,
-      1-Math.exp(-dt*7)
-    );
-
-    camera.lookAt(
-      player.position.x,
-      player.position.y+0.3,
-      player.position.z-3
-    );
+    updateReef(dt,t);
 
   }else{
 
-    camera.lookAt(
-      player.position.x,
-      player.position.y+0.5,
-      player.position.z
-    );
+    updateCandy(dt,t);
   }
 
-  renderer.render(scene,camera);
+  renderer.render(
+    world==='reef'?reef:candy.scene,
+    camera
+  );
 }
 
 window.addEventListener('resize',()=>{
 
-  camera.aspect =
-    innerWidth/innerHeight;
-
+  camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 
   renderer.setSize(
@@ -1993,10 +2901,9 @@ window.addEventListener('resize',()=>{
 
 animate();
 
-loading.textContent = 'Ready to dive!';
+$('loading').textContent='Ready to play!';
 
-document.getElementById('play').disabled =
-  false;
+$('play').disabled=false;
 
 }
 
@@ -2004,9 +2911,8 @@ initialize().catch(error=>{
 
   console.error(error);
 
-  loading.textContent =
-    'Unable to load the game. Please refresh and check your internet connection and browser WebGL support.';
-
+  document.getElementById('loading').textContent=
+    'Unable to load the game. Please refresh and check your connection and browser compatibility.';
 });
 
 </script>
