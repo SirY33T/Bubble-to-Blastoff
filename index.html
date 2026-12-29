@@ -5,8 +5,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Bubble to Blastoff</title>
+
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   overflow: hidden;
@@ -16,23 +20,34 @@ body {
   touch-action: none;
   user-select: none;
 }
-canvas { display: block; }
+
+canvas {
+  display: block;
+}
+
 #hud {
   position: absolute;
   top: 12px;
   left: 12px;
   background: #001e35cc;
-  border: 2px solid cyan;
+  border: 2px solid #6ce9ff;
   border-radius: 14px;
   padding: 12px;
   pointer-events: none;
+  backdrop-filter: blur(6px);
 }
-#hud h2 { margin: 0 0 8px; color: cyan; }
+
+#hud h2 {
+  margin: 0 0 8px;
+  color: #79efff;
+}
+
 #version {
   font-size: 11px;
   opacity: 0.7;
   margin-top: 6px;
 }
+
 #message {
   position: absolute;
   top: 25%;
@@ -43,6 +58,7 @@ canvas { display: block; }
   text-shadow: 0 3px 8px black;
   pointer-events: none;
 }
+
 #menu {
   position: absolute;
   inset: 0;
@@ -52,14 +68,16 @@ canvas { display: block; }
   justify-content: center;
   text-align: center;
   padding: 25px;
-  background: linear-gradient(#005478ee,#001425f5);
+  background: linear-gradient(#00547888,#001425f5);
 }
+
 h1 {
   font-size: clamp(38px,7vw,85px);
   color: #70efff;
   text-shadow: 0 0 25px #009dff;
   margin: 10px;
 }
+
 button {
   color: white;
   background: #087ba5;
@@ -70,11 +88,16 @@ button {
   padding: 14px;
   touch-action: none;
 }
+
 #play {
   padding: 18px 55px;
   font-size: 28px;
 }
-#play:disabled { opacity: 0.5; }
+
+#play:disabled {
+  opacity: 0.5;
+}
+
 #controls {
   position: absolute;
   bottom: 20px;
@@ -84,33 +107,40 @@ button {
   justify-content: space-between;
   pointer-events: none;
 }
+
 .pad {
   display: grid;
   grid-template-columns: repeat(3,52px);
   gap: 5px;
 }
+
 .vertical {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+
 #controls button {
   pointer-events: auto;
   background: #004c7099;
   padding: 10px;
 }
+
 @media (pointer:fine) {
-  #controls { display: none; }
+  #controls {
+    display: none;
+  }
 }
 </style>
 </head>
+
 <body>
 
 <div id="hud">
   <h2>Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 0.2</div>
+  <div id="version">Version 0.3</div>
 </div>
 
 <div id="message"></div>
@@ -124,6 +154,7 @@ button {
     <button data-key="s">▼</button>
     <button data-key="d">▶</button>
   </div>
+
   <div class="vertical">
     <button data-key=" ">Swim Up</button>
     <button data-key="shift">Dive</button>
@@ -132,8 +163,8 @@ button {
 
 <div id="menu">
   <h1>Bubble to Blastoff</h1>
-  <h2>World 1: Bubble Reef</h2>
-  <p>Swim through all 10 bubble rings!</p>
+  <h2 id="menuTitle">World 1: Bubble Reef</h2>
+  <p>Explore the reef and swim through all 10 bubble rings!</p>
   <p>Avoid jellyfish and reach the golden portal.</p>
   <p>
     WASD or arrow keys to swim.<br>
@@ -142,7 +173,7 @@ button {
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading underwater world...</p>
-  <small>Version 0.2</small>
+  <small>Version 0.3</small>
 </div>
 
 <script type="module">
@@ -155,83 +186,785 @@ const THREE = await import(
   'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
 );
 
-// WORLD
+const mobile = matchMedia('(pointer:coarse)').matches;
+
+// ========================================
+// UNDERWATER WORLD
+// ========================================
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x08668c);
-scene.fog = new THREE.FogExp2(0x08668c,0.018);
+
+scene.background = new THREE.Color(0x07577d);
+scene.fog = new THREE.FogExp2(0x07577d,0.017);
 
 const camera = new THREE.PerspectiveCamera(
-  65, innerWidth / innerHeight, 0.1, 400
+  65,
+  innerWidth/innerHeight,
+  0.1,
+  400
 );
 
 const renderer = new THREE.WebGLRenderer({
-  antialias:true
+  antialias: !mobile,
+  powerPreference: 'high-performance'
 });
 
+renderer.setPixelRatio(
+  Math.min(devicePixelRatio,mobile?1.25:1.75)
+);
+
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+
 document.body.prepend(renderer.domElement);
 
+// LIGHTING
+
 scene.add(new THREE.HemisphereLight(
-  0xaaffff,0x17435e,2.5
+  0xb9f5ff,
+  0x24516c,
+  2.3
 ));
 
-const light = new THREE.DirectionalLight(0xbbeeff,2);
-light.position.set(10,30,10);
-scene.add(light);
+const sunlight = new THREE.DirectionalLight(
+  0xb4faff,
+  2.6
+);
+
+sunlight.position.set(-20,45,15);
+scene.add(sunlight);
+
+const fillLight = new THREE.DirectionalLight(
+  0x3377aa,
+  0.6
+);
+
+fillLight.position.set(25,10,-50);
+scene.add(fillLight);
+
+// UTILITIES
+
+const materialCache = new Map();
 
 function mat(color,glow=0x000000){
-  return new THREE.MeshStandardMaterial({
-    color,
-    emissive:glow,
-    roughness:0.6
-  });
+
+  const key = color+':'+glow;
+
+  if(!materialCache.has(key)){
+
+    materialCache.set(
+      key,
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive:glow,
+        roughness:0.65
+      })
+    );
+  }
+
+  return materialCache.get(key);
 }
 
 function box(w,h,d,color,x,y,z,parent=scene){
-  const m = new THREE.Mesh(
+
+  const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(w,h,d),
     mat(color)
   );
-  m.position.set(x,y,z);
-  parent.add(m);
-  return m;
+
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+
+  return mesh;
 }
+
+const sphereGeo = new THREE.SphereGeometry(1,16,12);
 
 function sphere(r,color,x,y,z,parent=scene){
-  const m = new THREE.Mesh(
-    new THREE.SphereGeometry(r,12,10),
+
+  const mesh = new THREE.Mesh(
+    sphereGeo,
     mat(color)
   );
-  m.position.set(x,y,z);
-  parent.add(m);
-  return m;
+
+  mesh.scale.setScalar(r);
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+
+  return mesh;
 }
 
-// OCEAN FLOOR
+function random(min,max){
+  return min+Math.random()*(max-min);
+}
 
-box(100,1,240,0xc7b17c,0,-0.5,-80);
+function cylinderBetween(
+  start,end,radius1,radius2,color,parent=scene
+){
 
-// PLAYER
+  const direction = new THREE.Vector3()
+    .subVectors(end,start);
+
+  const length = direction.length();
+
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      radius2,radius1,length,7
+    ),
+    mat(color)
+  );
+
+  mesh.position.copy(start)
+    .addScaledVector(direction,0.5);
+
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),
+    direction.normalize()
+  );
+
+  parent.add(mesh);
+
+  return mesh;
+}
+
+// ========================================
+// REALISTIC SANDY OCEAN FLOOR
+// ========================================
+
+function createSandTexture(){
+
+  const canvas = document.createElement('canvas');
+
+  canvas.width = 512;
+  canvas.height = 512;
+
+  const ctx = canvas.getContext('2d');
+
+  const image = ctx.createImageData(512,512);
+
+  for(let y=0;y<512;y++){
+    for(let x=0;x<512;x++){
+
+      const i = (y*512+x)*4;
+
+      const grain = random(-15,15);
+
+      const ripple = Math.sin(
+        y*0.15+Math.sin(x*0.025)*2
+      )*7;
+
+      image.data[i] = 177+grain+ripple;
+      image.data[i+1] = 159+grain+ripple;
+      image.data[i+2] = 112+grain+ripple;
+      image.data[i+3] = 255;
+    }
+  }
+
+  ctx.putImageData(image,0,0);
+
+  // Soft caustic light patterns.
+
+  ctx.strokeStyle = 'rgba(205,255,239,0.13)';
+  ctx.lineWidth = 2;
+
+  for(let j=0;j<32;j++){
+
+    ctx.beginPath();
+
+    for(let x=0;x<=512;x+=5){
+
+      const y =
+        j*16+
+        Math.sin(x*0.035+j*1.7)*8+
+        Math.sin(x*0.011+j)*5;
+
+      if(x===0) ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    }
+
+    ctx.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(12,28);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  return texture;
+}
+
+const floorGeometry = new THREE.PlaneGeometry(
+  110,240,50,90
+);
+
+floorGeometry.rotateX(-Math.PI/2);
+
+const floorPositions = floorGeometry.attributes.position;
+
+for(let i=0;i<floorPositions.count;i++){
+
+  const x = floorPositions.getX(i);
+  const z = floorPositions.getZ(i);
+
+  const height =
+    Math.sin(x*0.19)*Math.cos(z*0.15)*0.35+
+    Math.sin(z*0.27+x*0.12)*0.2;
+
+  floorPositions.setY(i,height-0.45);
+}
+
+floorGeometry.computeVertexNormals();
+
+const floor = new THREE.Mesh(
+  floorGeometry,
+  new THREE.MeshStandardMaterial({
+    map:createSandTexture(),
+    roughness:0.95
+  })
+);
+
+floor.position.z = -80;
+scene.add(floor);
+
+// ========================================
+// WATER SURFACE
+// ========================================
+
+const waterSurface = new THREE.Mesh(
+  new THREE.PlaneGeometry(120,260,24,40),
+  new THREE.MeshBasicMaterial({
+    color:0x9ff5ff,
+    transparent:true,
+    opacity:0.2,
+    side:THREE.DoubleSide,
+    depthWrite:false
+  })
+);
+
+waterSurface.rotation.x = Math.PI/2;
+waterSurface.position.set(0,27,-75);
+
+scene.add(waterSurface);
+
+const waterPositions =
+  waterSurface.geometry.attributes.position;
+
+// ========================================
+// FILTERED SUNLIGHT BEAMS
+// ========================================
+
+const lightBeams = [];
+
+for(let i=0;i<(mobile?8:15);i++){
+
+  const geometry = new THREE.CylinderGeometry(
+    random(0.5,1.2),
+    random(3,5),
+    29,
+    12,
+    1,
+    true
+  );
+
+  const material = new THREE.MeshBasicMaterial({
+    color:0xadfaff,
+    transparent:true,
+    opacity:0.035,
+    side:THREE.DoubleSide,
+    depthWrite:false,
+    blending:THREE.AdditiveBlending
+  });
+
+  const beam = new THREE.Mesh(geometry,material);
+
+  beam.position.set(
+    random(-38,38),
+    14,
+    random(-170,15)
+  );
+
+  beam.rotation.z = random(-0.22,0.22);
+  beam.rotation.x = random(-0.15,0.15);
+
+  scene.add(beam);
+  lightBeams.push(beam);
+}
+
+// ========================================
+// NATURAL ROCK FORMATIONS
+// ========================================
+
+const rockGeo = new THREE.IcosahedronGeometry(1,1);
+
+const rockMaterials = [
+  mat(0x62767b),
+  mat(0x53666d),
+  mat(0x73888b),
+  mat(0x8b9690)
+];
+
+function rock(x,y,z,sx,sy,sz){
+
+  const mesh = new THREE.Mesh(
+    rockGeo,
+    rockMaterials[
+      Math.floor(Math.random()*rockMaterials.length)
+    ]
+  );
+
+  mesh.position.set(x,y,z);
+  mesh.scale.set(sx,sy,sz);
+
+  mesh.rotation.set(
+    random(-0.4,0.4),
+    random(0,Math.PI*2),
+    random(-0.4,0.4)
+  );
+
+  scene.add(mesh);
+
+  return mesh;
+}
+
+for(let i=0;i<(mobile?75:110);i++){
+
+  let x = random(-43,43);
+
+  if(Math.abs(x)<9) continue;
+
+  const size = random(0.7,3.4);
+
+  rock(
+    x,
+    size*0.35,
+    random(-180,15),
+    size,
+    size*random(0.5,1.1),
+    size*random(0.7,1.3)
+  );
+}
+
+// LARGE REEF WALLS
+
+for(let i=0;i<26;i++){
+
+  const side = i%2===0?-1:1;
+
+  rock(
+    side*random(32,46),
+    random(1,4),
+    15-i*7,
+    random(6,12),
+    random(4,10),
+    random(6,12)
+  );
+}
+
+// UNDERWATER CAVE ARCHES
+
+function createCave(x,z){
+
+  const radius = 5;
+
+  for(let i=0;i<=12;i++){
+
+    const angle = i/12*Math.PI;
+
+    rock(
+      x+Math.cos(angle)*radius,
+      Math.sin(angle)*radius,
+      z,
+      random(1.7,2.7),
+      random(1.7,2.7),
+      random(2.5,3.5)
+    );
+  }
+
+  const interior = new THREE.Mesh(
+    new THREE.CircleGeometry(4.6,32),
+    new THREE.MeshBasicMaterial({
+      color:0x063049
+    })
+  );
+
+  interior.position.set(x,1.5,z-3.8);
+  scene.add(interior);
+}
+
+createCave(-24,-35);
+createCave(25,-90);
+createCave(-27,-145);
+
+// ========================================
+// DETAILED BRANCHING CORAL
+// ========================================
+
+const coralColors = [
+  0xff626d,
+  0xffa14b,
+  0xd36cba,
+  0xffdc7a,
+  0x9c6bde,
+  0xf34c81
+];
+
+function makeCoral(x,z,color,height){
+
+  const group = new THREE.Group();
+
+  group.position.set(x,0,z);
+  scene.add(group);
+
+  const origin = new THREE.Vector3(0,0,0);
+  const top = new THREE.Vector3(0,height,0);
+
+  cylinderBetween(
+    origin,top,0.26,0.1,color,group
+  );
+
+  const branches = mobile?4:6;
+
+  for(let i=0;i<branches;i++){
+
+    const angle =
+      i/branches*Math.PI*2+random(-0.3,0.3);
+
+    const start = new THREE.Vector3(
+      0,
+      height*random(0.25,0.65),
+      0
+    );
+
+    const middle = new THREE.Vector3(
+      Math.cos(angle)*height*0.25,
+      height*random(0.55,0.8),
+      Math.sin(angle)*height*0.25
+    );
+
+    const end = new THREE.Vector3(
+      Math.cos(angle)*height*0.35,
+      height*random(0.85,1.25),
+      Math.sin(angle)*height*0.35
+    );
+
+    cylinderBetween(
+      start,middle,0.17,0.11,color,group
+    );
+
+    cylinderBetween(
+      middle,end,0.11,0.045,color,group
+    );
+
+    if(!mobile){
+
+      const twig = end.clone().add(
+        new THREE.Vector3(
+          random(-0.45,0.45),
+          random(0.1,0.5),
+          random(-0.45,0.45)
+        )
+      );
+
+      cylinderBetween(
+        middle,twig,0.08,0.035,color,group
+      );
+    }
+  }
+}
+
+for(let i=0;i<(mobile?32:52);i++){
+
+  const x = random(-34,34);
+
+  if(Math.abs(x)<8) continue;
+
+  makeCoral(
+    x,
+    random(-175,12),
+    coralColors[i%coralColors.length],
+    random(1.2,3.7)
+  );
+}
+
+// ========================================
+// TUBE SPONGES
+// ========================================
+
+for(let i=0;i<(mobile?22:38);i++){
+
+  const x = random(-35,35);
+
+  if(Math.abs(x)<8) continue;
+
+  const z = random(-175,10);
+
+  const color = i%2===0?0xd792bc:0xffad58;
+  const h = random(0.7,1.8);
+
+  const sponge = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      0.31,0.45,h,12,1,true
+    ),
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness:0.85,
+      side:THREE.DoubleSide
+    })
+  );
+
+  sponge.position.set(x,h/2,z);
+  scene.add(sponge);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.31,0.09,8,20),
+    mat(color)
+  );
+
+  rim.rotation.x = Math.PI/2;
+  rim.position.set(x,h,z);
+
+  scene.add(rim);
+}
+
+// ========================================
+// SWAYING SEAWEED FORESTS
+// ========================================
+
+const weeds = [];
+
+for(let i=0;i<(mobile?36:65);i++){
+
+  const x = random(-35,35);
+
+  if(Math.abs(x)<7) continue;
+
+  const group = new THREE.Group();
+
+  group.position.set(x,0,random(-180,15));
+
+  scene.add(group);
+
+  for(let j=0;j<3;j++){
+
+    const height = random(1.8,5);
+    const width = random(0.12,0.27);
+
+    const shape = new THREE.Shape();
+
+    shape.moveTo(0,0);
+
+    shape.bezierCurveTo(
+      -width,
+      height*0.3,
+      width*2,
+      height*0.7,
+      0,
+      height
+    );
+
+    shape.bezierCurveTo(
+      width*2.7,
+      height*0.65,
+      width,
+      height*0.3,
+      width,
+      0
+    );
+
+    shape.closePath();
+
+    const leaf = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape,10),
+      new THREE.MeshStandardMaterial({
+        color:j%2===0?0x237e55:0x49a65d,
+        side:THREE.DoubleSide,
+        roughness:0.8
+      })
+    );
+
+    leaf.position.x = (j-1)*0.25;
+    leaf.rotation.y = random(0,Math.PI*2);
+
+    group.add(leaf);
+  }
+
+  weeds.push({
+    group,
+    phase:random(0,Math.PI*2)
+  });
+}
+
+// ========================================
+// ANIMATED TROPICAL FISH
+// ========================================
+
+const fishSchools = [];
+
+function makeFish(color,accent){
+
+  const fish = new THREE.Group();
+
+  const body = sphere(
+    1,color,0,0,0,fish
+  );
+
+  body.scale.set(0.28,0.36,0.8);
+
+  const stripe = sphere(
+    1,accent,0,0,0.1,fish
+  );
+
+  stripe.scale.set(0.29,0.37,0.16);
+
+  const tail = new THREE.Group();
+
+  tail.position.z = 0.7;
+  fish.add(tail);
+
+  const tailFin = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32,0.65,3),
+    mat(accent)
+  );
+
+  tailFin.rotation.x = Math.PI/2;
+  tailFin.position.z = 0.25;
+  tail.add(tailFin);
+
+  const topFin = new THREE.Mesh(
+    new THREE.ConeGeometry(0.2,0.38,3),
+    mat(accent)
+  );
+
+  topFin.position.set(0,0.35,0.05);
+  fish.add(topFin);
+
+  for(const side of [-1,1]){
+
+    sphere(
+      0.075,
+      0x101010,
+      side*0.23,
+      0.08,
+      -0.5,
+      fish
+    );
+  }
+
+  return {fish,tail};
+}
+
+const fishColors = [
+  [0xffa21b,0xffffff],
+  [0x23b5ed,0xffdf27],
+  [0xffd34e,0x553b87],
+  [0xff7254,0xf5eee0]
+];
+
+for(let i=0;i<(mobile?5:8);i++){
+
+  const group = new THREE.Group();
+
+  scene.add(group);
+
+  const center = new THREE.Vector3(
+    (i%2===0?1:-1)*random(10,25),
+    random(4,16),
+    -10-i*22
+  );
+
+  const members = [];
+
+  const palette = fishColors[i%fishColors.length];
+
+  for(let j=0;j<(mobile?5:8);j++){
+
+    const member = makeFish(
+      palette[0],palette[1]
+    );
+
+    const scale = random(0.5,0.95);
+
+    member.fish.scale.setScalar(scale);
+
+    member.offset = new THREE.Vector3(
+      random(-2.5,2.5),
+      random(-1,1),
+      random(-3,3)
+    );
+
+    member.fish.position.copy(member.offset);
+
+    group.add(member.fish);
+    members.push(member);
+  }
+
+  fishSchools.push({
+    group,
+    center,
+    members,
+    phase:random(0,Math.PI*2)
+  });
+}
+
+// ========================================
+// FLOATING UNDERWATER PARTICLES
+// ========================================
+
+const particleCount = mobile?350:850;
+
+const particlePositions = new Float32Array(
+  particleCount*3
+);
+
+for(let i=0;i<particleCount;i++){
+
+  particlePositions[i*3] = random(-40,40);
+  particlePositions[i*3+1] = random(0,26);
+  particlePositions[i*3+2] = random(-180,15);
+}
+
+const particleGeometry = new THREE.BufferGeometry();
+
+particleGeometry.setAttribute(
+  'position',
+  new THREE.BufferAttribute(particlePositions,3)
+);
+
+const particles = new THREE.Points(
+  particleGeometry,
+  new THREE.PointsMaterial({
+    color:0xc4efff,
+    size:0.07,
+    transparent:true,
+    opacity:0.42,
+    depthWrite:false
+  })
+);
+
+scene.add(particles);
+
+// ========================================
+// SPOOKY SKELETON CHARACTER
+// ========================================
 
 const player = new THREE.Group();
 scene.add(player);
-
-// Separate body pivot allows swimming animation
-// without interfering with movement or collisions.
 
 const body = new THREE.Group();
 player.add(body);
 
 const bone = 0xe5dfc8;
 
-// Skull
-
 box(0.9,0.85,0.75,bone,0,1.5,0,body);
 box(0.65,0.28,0.6,bone,0,1.03,0,body);
 
 for(const x of [-0.22,0.22]){
+
   box(
     0.3,0.28,0.06,
     0x111111,x,1.62,-0.39,body
@@ -241,6 +974,7 @@ for(const x of [-0.22,0.22]){
     0.09,0xff0000,x,1.62,-0.44,body
   );
 
+  eye.material = eye.material.clone();
   eye.material.emissive.setHex(0xff0000);
   eye.material.emissiveIntensity = 3;
 }
@@ -251,20 +985,23 @@ box(
 );
 
 for(let i=0;i<5;i++){
+
   box(
-    0.025,0.14,0.05,0x222222,
-    -0.22+i*0.11,1.03,-0.32,body
+    0.025,0.14,0.05,
+    0x222222,
+    -0.22+i*0.11,
+    1.03,-0.32,
+    body
   );
 }
-
-// Skeleton torso
 
 box(0.2,0.9,0.25,bone,0,0.45,0,body);
 
 for(let i=0;i<4;i++){
+
   box(
-    0.75,0.11,0.4,bone,
-    0,0.8-i*0.17,0,body
+    0.75,0.11,0.4,
+    bone,0,0.8-i*0.17,0,body
   );
 }
 
@@ -275,6 +1012,7 @@ const limbs = [];
 for(const side of [-1,1]){
 
   const arm = new THREE.Group();
+
   arm.position.set(side*0.55,0.8,0);
   body.add(arm);
 
@@ -282,6 +1020,7 @@ for(const side of [-1,1]){
   box(0.27,0.25,0.25,bone,0,-0.85,0,arm);
 
   const leg = new THREE.Group();
+
   leg.position.set(side*0.22,-0.15,0);
   body.add(leg);
 
@@ -295,7 +1034,7 @@ for(const side of [-1,1]){
   limbs.push({arm,leg,side});
 }
 
-// Diving helmet
+// DIVING HELMET
 
 const helmet = new THREE.Mesh(
   new THREE.SphereGeometry(0.76,24,18),
@@ -321,74 +1060,9 @@ box(
 const spawn = new THREE.Vector3(0,5,5);
 player.position.copy(spawn);
 
-// CORAL AND ROCKS
-
-const coralColors = [
-  0xff426e,
-  0xff8b26,
-  0xad42ff,
-  0xffd54a,
-  0x26dfb2
-];
-
-for(let i=0;i<85;i++){
-
-  const x = (Math.random()-0.5)*75;
-  const z = 12-Math.random()*190;
-
-  if(Math.abs(x)<8) continue;
-
-  const color = coralColors[i%coralColors.length];
-  const height = 1+Math.random()*4;
-
-  const coral = new THREE.Group();
-  coral.position.set(x,0,z);
-  scene.add(coral);
-
-  box(
-    0.4,height,0.4,color,
-    0,height/2,0,coral
-  );
-
-  for(let j=0;j<3;j++){
-
-    const branch = box(
-      0.3,height*0.6,0.3,color,
-      (j-1)*0.55,height*0.65,0,coral
-    );
-
-    branch.rotation.z = (j-1)*0.6;
-  }
-
-  sphere(0.8,0x667c82,x,0.35,z);
-}
-
-// SEAWEED
-
-const weeds = [];
-
-for(let i=0;i<55;i++){
-
-  const x = (Math.random()-0.5)*55;
-  const z = -Math.random()*180;
-
-  if(Math.abs(x)<7) continue;
-
-  const weed = new THREE.Group();
-  weed.position.set(x,0,z);
-  scene.add(weed);
-
-  const h = 2+Math.random()*4;
-
-  box(
-    0.18,h,0.6,
-    0x148c4b,0,h/2,0,weed
-  );
-
-  weeds.push(weed);
-}
-
-// LARGER BUBBLE RINGS
+// ========================================
+// BUBBLE RING COURSE
+// ========================================
 
 const RING_RADIUS = 3.1;
 const RING_TOLERANCE = 3.25;
@@ -411,6 +1085,7 @@ const rings = [];
 ringPositions.forEach((p,i)=>{
 
   const group = new THREE.Group();
+
   group.position.set(...p);
 
   const torus = new THREE.Mesh(
@@ -422,7 +1097,7 @@ ringPositions.forEach((p,i)=>{
       emissive:0x0099aa,
       emissiveIntensity:1.5,
       transparent:true,
-      opacity:0.85
+      opacity:0.9
     })
   );
 
@@ -433,14 +1108,18 @@ ringPositions.forEach((p,i)=>{
     const angle = j/18*Math.PI*2;
 
     const bubble = sphere(
-      0.22,0xaaffff,
+      0.22,
+      0xaaffff,
       Math.cos(angle)*RING_RADIUS,
       Math.sin(angle)*RING_RADIUS,
-      0,group
+      0,
+      group
     );
 
+    bubble.material = bubble.material.clone();
     bubble.material.transparent = true;
     bubble.material.opacity = 0.55;
+    bubble.material.depthWrite = false;
   }
 
   scene.add(group);
@@ -453,7 +1132,9 @@ ringPositions.forEach((p,i)=>{
   });
 });
 
-// JELLYFISH
+// ========================================
+// IMPROVED JELLYFISH
+// ========================================
 
 const jellyfish = [];
 
@@ -461,26 +1142,95 @@ for(let i=0;i<8;i++){
 
   const jelly = new THREE.Group();
 
-  const head = sphere(
-    0.85,0xff55bb,0,0,0,jelly
+  const bell = new THREE.Mesh(
+    new THREE.SphereGeometry(
+      0.85,20,14,
+      0,Math.PI*2,
+      0,Math.PI*0.6
+    ),
+    new THREE.MeshPhysicalMaterial({
+      color:0xff99dd,
+      emissive:0x660044,
+      emissiveIntensity:0.6,
+      transparent:true,
+      opacity:0.64,
+      roughness:0.25,
+      side:THREE.DoubleSide,
+      depthWrite:false
+    })
   );
 
-  head.scale.y = 0.65;
-  head.material.transparent = true;
-  head.material.opacity = 0.8;
-  head.material.emissive.setHex(0x660044);
+  bell.scale.y = 0.7;
+  jelly.add(bell);
+
+  const inner = sphere(
+    0.4,0xff72bb,0,-0.1,0,jelly
+  );
+
+  inner.material = inner.material.clone();
+  inner.material.emissive.setHex(0x77174f);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(
+      0.81,0.06,8,32
+    ),
+    new THREE.MeshStandardMaterial({
+      color:0xffa1dc,
+      emissive:0x991155,
+      emissiveIntensity:1.1
+    })
+  );
+
+  rim.rotation.x = Math.PI/2;
+  rim.position.y = -0.18;
+
+  jelly.add(rim);
+
+  const tentacles = [];
 
   for(let j=0;j<6;j++){
 
-    const a = j/6*Math.PI*2;
+    const angle = j/6*Math.PI*2;
 
-    box(
-      0.09,1.5,0.09,0xff77cc,
-      Math.cos(a)*0.48,
-      -0.9,
-      Math.sin(a)*0.48,
-      jelly
+    const points = [];
+
+    for(let k=0;k<7;k++){
+
+      points.push(
+        new THREE.Vector3(
+          Math.sin(k*0.8+j)*0.09,
+          -k*0.23,
+          Math.cos(k*0.8+j)*0.09
+        )
+      );
+    }
+
+    const curve = new THREE.CatmullRomCurve3(points);
+
+    const tentacle = new THREE.Mesh(
+      new THREE.TubeGeometry(
+        curve,12,0.035,5,false
+      ),
+      new THREE.MeshStandardMaterial({
+        color:0xffaadf,
+        emissive:0x732a53,
+        transparent:true,
+        opacity:0.75
+      })
     );
+
+    const pivot = new THREE.Group();
+
+    pivot.position.set(
+      Math.cos(angle)*0.48,
+      -0.2,
+      Math.sin(angle)*0.48
+    );
+
+    pivot.add(tentacle);
+    jelly.add(pivot);
+
+    tentacles.push(pivot);
   }
 
   const base = new THREE.Vector3(
@@ -492,10 +1242,17 @@ for(let i=0;i<8;i++){
   jelly.position.copy(base);
   scene.add(jelly);
 
-  jellyfish.push({mesh:jelly,base});
+  jellyfish.push({
+    mesh:jelly,
+    base,
+    bell,
+    tentacles
+  });
 }
 
+// ========================================
 // FLOATING BUBBLES
+// ========================================
 
 const bubbles = [];
 
@@ -512,18 +1269,20 @@ const bubbleMat = new THREE.MeshBasicMaterial({
 
 for(let i=0;i<100;i++){
 
-  const b = new THREE.Mesh(
+  const bubble = new THREE.Mesh(
     bubbleGeo,bubbleMat
   );
 
-  b.position.set(
-    (Math.random()-0.5)*65,
-    Math.random()*22,
-    10-Math.random()*175
+  bubble.position.set(
+    random(-32,32),
+    random(0,25),
+    random(-175,10)
   );
 
-  scene.add(b);
-  bubbles.push(b);
+  bubble.scale.setScalar(random(0.6,1.7));
+
+  scene.add(bubble);
+  bubbles.push(bubble);
 }
 
 // SWIMMING BUBBLE TRAIL
@@ -557,35 +1316,36 @@ let trailTimer = 0;
 
 function emitBubble(){
 
-  const b = trail[trailIndex];
+  const bubble = trail[trailIndex];
 
   trailIndex = (trailIndex+1)%trail.length;
 
-  b.mesh.position.copy(player.position);
+  bubble.mesh.position.copy(player.position);
 
-  b.mesh.position.addScaledVector(
+  bubble.mesh.position.addScaledVector(
     velocity,-0.15
   );
 
-  b.mesh.position.x += (Math.random()-0.5)*0.7;
-  b.mesh.position.y += (Math.random()-0.5)*0.7;
-  b.mesh.position.z += (Math.random()-0.5)*0.7;
+  bubble.mesh.position.x += random(-0.35,0.35);
+  bubble.mesh.position.y += random(-0.35,0.35);
+  bubble.mesh.position.z += random(-0.35,0.35);
 
-  b.mesh.scale.setScalar(
-    0.8+Math.random()*1.4
-  );
+  bubble.mesh.scale.setScalar(random(0.8,2.2));
 
-  b.drift.copy(velocity).multiplyScalar(-0.08);
-  b.drift.y += 0.8;
+  bubble.drift.copy(velocity).multiplyScalar(-0.08);
+  bubble.drift.y += 0.8;
 
-  b.life = 1.5;
-  b.mesh.visible = true;
-  b.mesh.material.opacity = 0.65;
+  bubble.life = 1.5;
+  bubble.mesh.visible = true;
+  bubble.mesh.material.opacity = 0.65;
 }
 
-// FINAL PORTAL
+// ========================================
+// GOLDEN CHECKPOINT PORTAL
+// ========================================
 
 const portal = new THREE.Group();
+
 portal.position.set(0,8,-130);
 scene.add(portal);
 
@@ -600,11 +1360,41 @@ const portalRing = new THREE.Mesh(
 
 portal.add(portalRing);
 
-portal.add(new THREE.PointLight(
-  0xffdd55,20,18
-));
+const outerPortalRing = new THREE.Mesh(
+  new THREE.TorusGeometry(3.95,0.06,8,64),
+  new THREE.MeshBasicMaterial({
+    color:0xffe7a3,
+    transparent:true,
+    opacity:0.65
+  })
+);
 
+portal.add(outerPortalRing);
+
+let portalLight = new THREE.PointLight(
+  0xffdd55,20,18
+);
+
+portal.add(portalLight);
+
+const portalSparks = [];
+
+for(let i=0;i<18;i++){
+
+  const spark = sphere(
+    0.09,0xffdf66,0,0,0,portal
+  );
+
+  spark.material = new THREE.MeshBasicMaterial({
+    color:0xffef99
+  });
+
+  portalSparks.push(spark);
+}
+
+// ========================================
 // GAME STATE
+// ========================================
 
 let playing = false;
 let finished = false;
@@ -634,6 +1424,8 @@ function announce(text,duration=1800){
   },duration);
 }
 
+// SOUND EFFECTS
+
 function sound(freq,endFreq,duration,type='sine'){
 
   if(!audio) return;
@@ -644,9 +1436,7 @@ function sound(freq,endFreq,duration,type='sine'){
 
   oscillator.type = type;
 
-  oscillator.frequency.setValueAtTime(
-    freq,now
-  );
+  oscillator.frequency.setValueAtTime(freq,now);
 
   oscillator.frequency.exponentialRampToValueAtTime(
     endFreq,now+duration
@@ -679,16 +1469,15 @@ function resetMotion(){
   body.rotation.set(0,0,0);
 
   swimBlend = 0;
-
   player.visible = true;
 
   Object.keys(keys).forEach(k=>{
     keys[k] = false;
   });
 
-  trail.forEach(b=>{
-    b.life = 0;
-    b.mesh.visible = false;
+  trail.forEach(bubble=>{
+    bubble.life = 0;
+    bubble.mesh.visible = false;
   });
 }
 
@@ -721,15 +1510,18 @@ function restart(){
 
   spawn.set(0,5,5);
 
-  rings.forEach(r=>{
-    r.collected = false;
-    r.group.visible = true;
+  rings.forEach(ring=>{
+    ring.collected = false;
+    ring.group.visible = true;
   });
 
   updateScore();
 
   document.getElementById('checkpoint').textContent =
     'Checkpoint: Start';
+
+  document.getElementById('menuTitle').textContent =
+    'World 1: Bubble Reef';
 
   document.getElementById('menu').style.display =
     'none';
@@ -751,7 +1543,7 @@ function restart(){
 
 document.getElementById('play').onclick = ()=>{
 
-  try {
+  try{
 
     if(!audio){
 
@@ -763,14 +1555,16 @@ document.getElementById('play').onclick = ()=>{
 
     audio.resume().catch(()=>{});
 
-  } catch(e){}
+  }catch(e){}
 
   restart();
 
   sound(300,650,0.3);
 };
 
+// ========================================
 // KEYBOARD CONTROLS
+// ========================================
 
 const aliases = {
   arrowup:'w',
@@ -829,7 +1623,6 @@ document.querySelectorAll('[data-key]').forEach(btn=>{
   function release(){
 
     keys[key] = false;
-
     btn.style.background = '#004c7099';
   }
 
@@ -838,10 +1631,9 @@ document.querySelectorAll('[data-key]').forEach(btn=>{
   btn.addEventListener('lostpointercapture',release);
 });
 
-// IMPROVED RING DETECTION
-
-// Check the player's movement between frames,
-// instead of requiring one exact position.
+// ========================================
+// FORGIVING RING DETECTION
+// ========================================
 
 function passedThroughRing(ring){
 
@@ -876,12 +1668,9 @@ function passedThroughRing(ring){
         y-center.y
       )<=RING_TOLERANCE
     ){
-
       return true;
     }
   }
-
-  // Forgiving detection around the player's body.
 
   const dx = player.position.x-center.x;
   const dy = player.position.y-center.y;
@@ -891,11 +1680,8 @@ function passedThroughRing(ring){
     Math.abs(dz)<1.35 &&
     Math.hypot(dx,dy)<RING_TOLERANCE
   ){
-
     return true;
   }
-
-  // Additional checks for the head, chest and legs.
 
   const samplePoints = [
     new THREE.Vector3(0,1.45,0),
@@ -907,15 +1693,13 @@ function passedThroughRing(ring){
 
     body.localToWorld(point);
 
-    const sx = point.x-center.x;
-    const sy = point.y-center.y;
-    const sz = point.z-center.z;
-
     if(
-      Math.abs(sz)<0.9 &&
-      Math.hypot(sx,sy)<RING_RADIUS
+      Math.abs(point.z-center.z)<0.9 &&
+      Math.hypot(
+        point.x-center.x,
+        point.y-center.y
+      )<RING_RADIUS
     ){
-
       return true;
     }
   }
@@ -923,11 +1707,11 @@ function passedThroughRing(ring){
   return false;
 }
 
-// CAMERA
-
 camera.position.set(0,9,15);
 
+// ========================================
 // MAIN GAME LOOP
+// ========================================
 
 function animate(){
 
@@ -936,23 +1720,93 @@ function animate(){
   const dt = Math.min(clock.getDelta(),0.05);
   const t = clock.elapsedTime;
 
-  // Animated environment
+  // Surface waves.
 
-  weeds.forEach((weed,i)=>{
+  for(let i=0;i<waterPositions.count;i++){
 
-    weed.rotation.z =
-      Math.sin(t*1.5+i)*0.15;
+    const x = waterPositions.getX(i);
+    const y = waterPositions.getY(i);
+
+    waterPositions.setZ(
+      i,
+      Math.sin(x*0.3+t*0.8)*0.12+
+      Math.cos(y*0.2+t)*0.15
+    );
+  }
+
+  waterPositions.needsUpdate = true;
+
+  // Moving light beams.
+
+  lightBeams.forEach((beam,i)=>{
+
+    beam.material.opacity =
+      0.025+Math.sin(t*0.5+i)*0.012;
   });
 
-  bubbles.forEach((b,i)=>{
+  // Swaying seaweed.
 
-    b.position.y += dt*(0.5+(i%5)*0.2);
+  weeds.forEach(weed=>{
 
-    if(b.position.y>25){
+    weed.group.rotation.z =
+      Math.sin(t*1.1+weed.phase)*0.12;
 
-      b.position.y = 0;
+    weed.group.rotation.x =
+      Math.cos(t*0.8+weed.phase)*0.07;
+  });
+
+  // Swimming fish schools.
+
+  fishSchools.forEach((school,i)=>{
+
+    const angle = t*0.23+school.phase;
+
+    school.group.position.set(
+      school.center.x+Math.sin(angle)*5,
+      school.center.y+Math.sin(angle*0.7)*1.3,
+      school.center.z+Math.cos(angle)*7
+    );
+
+    school.group.rotation.y = Math.atan2(
+      -Math.cos(angle)*5,
+      Math.sin(angle)*7
+    );
+
+    school.members.forEach((member,j)=>{
+
+      member.tail.rotation.y =
+        Math.sin(t*11+j)*0.65;
+
+      member.fish.position.y =
+        member.offset.y+
+        Math.sin(t*2+j)*0.15;
+    });
+  });
+
+  // Floating particles.
+
+  particles.position.y =
+    Math.sin(t*0.1)*0.55;
+
+  particles.position.x =
+    Math.sin(t*0.07)*0.4;
+
+  // Rising bubbles.
+
+  bubbles.forEach((bubble,i)=>{
+
+    bubble.position.y += dt*(0.5+(i%5)*0.2);
+
+    bubble.position.x +=
+      Math.sin(t*1.5+i)*dt*0.08;
+
+    if(bubble.position.y>26){
+
+      bubble.position.y = 0;
     }
   });
+
+  // Jellyfish animation and movement.
 
   jellyfish.forEach((j,i)=>{
 
@@ -964,32 +1818,69 @@ function animate(){
 
     j.mesh.scale.y =
       1+Math.sin(t*3+i)*0.12;
+
+    j.bell.scale.x =
+      1+Math.sin(t*3+i)*0.07;
+
+    j.bell.scale.z = j.bell.scale.x;
+
+    j.tentacles.forEach((tentacle,k)=>{
+
+      tentacle.rotation.z =
+        Math.sin(t*2+k+i)*0.17;
+
+      tentacle.rotation.x =
+        Math.cos(t*2+k+i)*0.13;
+    });
   });
 
-  rings.forEach((r,i)=>{
+  // Glowing bubble rings.
 
-    r.torus.material.emissiveIntensity =
+  rings.forEach((ring,i)=>{
+
+    ring.torus.material.emissiveIntensity =
       1.1+Math.sin(t*3+i)*0.4;
   });
 
+  // Final checkpoint animation.
+
   portal.rotation.z = t*0.3;
 
-  trail.forEach(b=>{
+  portalRing.material.emissiveIntensity =
+    2+Math.sin(t*2)*0.45;
 
-    if(b.life<=0) return;
+  portalSparks.forEach((spark,i)=>{
 
-    b.life -= dt;
+    const angle = t*0.6+i/18*Math.PI*2;
 
-    b.mesh.position.addScaledVector(
-      b.drift,dt
+    const radius =
+      3.8+Math.sin(t*2+i)*0.3;
+
+    spark.position.set(
+      Math.cos(angle)*radius,
+      Math.sin(angle)*radius,
+      Math.sin(t+i)*0.2
+    );
+  });
+
+  // Swimming bubble trail.
+
+  trail.forEach(bubble=>{
+
+    if(bubble.life<=0) return;
+
+    bubble.life -= dt;
+
+    bubble.mesh.position.addScaledVector(
+      bubble.drift,dt
     );
 
-    b.mesh.material.opacity =
-      Math.max(0,b.life/1.5)*0.65;
+    bubble.mesh.material.opacity =
+      Math.max(0,bubble.life/1.5)*0.65;
 
-    if(b.life<=0){
+    if(bubble.life<=0){
 
-      b.mesh.visible = false;
+      bubble.mesh.visible = false;
     }
   });
 
@@ -1001,7 +1892,7 @@ function animate(){
 
     previousPosition.copy(player.position);
 
-    // Responsive swimming movement
+    // VERSION 0.2 SWIMMING CONTROLS
 
     const move = new THREE.Vector3(
       (keys.d?1:0)-(keys.a?1:0),
@@ -1044,7 +1935,7 @@ function animate(){
       player.position.z,-145,15
     );
 
-    // Turn toward the swimming direction
+    // TURN TOWARD SWIMMING DIRECTION
 
     const horizontalSpeed = Math.hypot(
       velocity.x,velocity.z
@@ -1065,7 +1956,7 @@ function animate(){
         difference*(1-Math.exp(-dt*10));
     }
 
-    // REAL SWIMMING BODY POSITION
+    // HORIZONTAL SWIMMING ANIMATION
 
     swimBlend = THREE.MathUtils.lerp(
       swimBlend,
@@ -1077,13 +1968,8 @@ function animate(){
 
     if(velocity.length()>0.15){
 
-      // Horizontal when swimming forward.
-      // Head points up when ascending,
-      // and down when diving.
-
       const elevation = Math.atan2(
-        velocity.y,
-        horizontalSpeed
+        velocity.y,horizontalSpeed
       );
 
       targetPitch =
@@ -1099,29 +1985,25 @@ function animate(){
     body.rotation.z =
       Math.sin(t*4)*0.055*swimBlend;
 
-    // Swimming arm strokes and flutter kicks
-
-    limbs.forEach(l=>{
+    limbs.forEach(limb=>{
 
       const phase =
-        t*5+(l.side===1?Math.PI:0);
+        t*5+(limb.side===1?Math.PI:0);
 
-      l.arm.rotation.x =
+      limb.arm.rotation.x =
         swimBlend*(-1.3+Math.sin(phase)*1.05);
 
-      l.arm.rotation.z =
-        l.side*(0.18+swimBlend*0.4);
+      limb.arm.rotation.z =
+        limb.side*(0.18+swimBlend*0.4);
 
-      l.leg.rotation.x =
+      limb.leg.rotation.x =
         Math.sin(
-          t*10+(l.side===1?Math.PI:0)
+          t*10+(limb.side===1?Math.PI:0)
         )*0.48*swimBlend;
 
-      l.leg.rotation.z =
-        l.side*0.07;
+      limb.leg.rotation.z =
+        limb.side*0.07;
     });
-
-    // Swimming bubble trail
 
     if(moving){
 
@@ -1144,16 +2026,16 @@ function animate(){
 
     player.updateMatrixWorld(true);
 
-    // Collect bubble rings
+    // COLLECT BUBBLE RINGS
 
-    rings.forEach(r=>{
+    rings.forEach(ring=>{
 
-      if(r.collected) return;
+      if(ring.collected) return;
 
-      if(passedThroughRing(r)){
+      if(passedThroughRing(ring)){
 
-        r.collected = true;
-        r.group.visible = false;
+        ring.collected = true;
+        ring.group.visible = false;
 
         count++;
 
@@ -1172,8 +2054,7 @@ function animate(){
 
           document.getElementById(
             'checkpoint'
-          ).textContent =
-            'Checkpoint: Midway';
+          ).textContent = 'Checkpoint: Midway';
 
           sound(500,1100,0.4);
 
@@ -1193,7 +2074,7 @@ function animate(){
       }
     });
 
-    // Jellyfish collisions
+    // JELLYFISH COLLISIONS
 
     if(invulnerable<=0){
 
@@ -1211,7 +2092,7 @@ function animate(){
       }
     }
 
-    // Final checkpoint
+    // FINAL CHECKPOINT
 
     if(
       player.position.distanceTo(
@@ -1230,33 +2111,28 @@ function animate(){
 
         document.getElementById(
           'checkpoint'
-        ).textContent =
-          'Checkpoint: Complete';
+        ).textContent = 'Checkpoint: Complete';
 
         sound(400,1200,0.7);
 
-        message.textContent =
-          'WORLD COMPLETE!';
+        message.textContent = 'WORLD COMPLETE!';
 
         setTimeout(()=>{
 
-          document.querySelector(
-            '#menu h2'
-          ).textContent =
-            'Bubble Reef Complete!';
+          document.getElementById(
+            'menuTitle'
+          ).textContent = 'Bubble Reef Complete!';
 
           document.getElementById(
             'play'
-          ).textContent =
-            'PLAY AGAIN';
+          ).textContent = 'PLAY AGAIN';
 
           loading.textContent =
-            'More worlds coming soon!';
+            'Next world: Candy Land — Coming Soon!';
 
           document.getElementById(
             'menu'
-          ).style.display =
-            'flex';
+          ).style.display = 'flex';
 
           message.textContent = '';
 
@@ -1273,7 +2149,7 @@ function animate(){
       }
     }
 
-    // Third-person follow camera
+    // THIRD-PERSON CAMERA
 
     const desired = player.position.clone().add(
       new THREE.Vector3(0,4,10)
@@ -1304,14 +2180,11 @@ function animate(){
 
 window.addEventListener('resize',()=>{
 
-  camera.aspect =
-    innerWidth/innerHeight;
+  camera.aspect = innerWidth/innerHeight;
 
   camera.updateProjectionMatrix();
 
-  renderer.setSize(
-    innerWidth,innerHeight
-  );
+  renderer.setSize(innerWidth,innerHeight);
 });
 
 animate();
@@ -1328,7 +2201,6 @@ initialize().catch(error=>{
 
   loading.textContent =
     'Unable to load the game. Please refresh and check your internet connection and browser WebGL support.';
-
 });
 
 </script>
