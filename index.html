@@ -32,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.2</div>
+  <div id="version">Version 1.3</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.2</small>
+  <small>Version 1.3</small>
 </div>
 
 <script type="module">
@@ -3603,25 +3603,417 @@ function updateVolcano(dt,t){
 
 let dino=null;
 function createDino(){
- const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9edcdd); scene.fog=new THREE.FogExp2(0x9edcdd,.008);
- scene.add(new THREE.HemisphereLight(0xfff4ce,0x456b38,2.4)); const sun=new THREE.DirectionalLight(0xffe5ac,2.5);sun.position.set(-30,50,20);scene.add(sun);
- box(140,3,300,0x486b30,0,-2,-105,scene);
- const rocks=[], beasts=[], gates=[];
- function ell(parent,color,x,y,z,a,b,c){const m=sphere(1,color,x,y,z,parent);m.scale.set(a,b,c);return m;}
- for(let i=0;i<65;i++){const x=(i%2?1:-1)*random(19,55),z=random(-225,15),h=random(5,14);const g=groupAt(scene,x,0,z);cylinderBetween(V(),V(0,h,0),.65,.32,0x685039,g);for(let j=0;j<6;j++){const a=j*Math.PI/3;ell(g,0x387d39,Math.cos(a)*2.5,h,Math.sin(a)*2.5,3.4,.6,2);}}
- for(let i=0;i<20;i++){const m=mesh(rockGeometry,mat(0x65745a),(i%2?1:-1)*random(35,60),2,-i*12,scene);m.scale.set(12,random(8,23),12);}
- function beast(z,side,i){const g=groupAt(scene,side*9,0,z);const color=i%2?0x849b49:0x578a59;ell(g,color,0,5,0,3,2.5,5);for(const x of [-1.8,1.8])for(const zz of [-2.5,2.5])cylinderBetween(V(x,0,zz),V(x,5,zz),.65,.85,color,g);const neck=groupAt(g,0,6,-3);cylinderBetween(V(),V(0,8,-1),1.2,.65,color,neck);ell(neck,color,0,8,-1.3,1.3,.9,1.8);for(const x of [-1,1])sphere(.15,0x222222,x,8.3,-2,neck);const tail=groupAt(g,0,5,4);cylinderBetween(V(),V(0,0,7),1,.15,color,tail);beasts.push({g,neck,tail,side,z,i});}
- [-24,-46,-69,-94,-119].forEach((z,i)=>beast(z,i%2?1:-1,i));
- // Cave tunnel with alternating openings and solid rock obstacles.
- for(let z=-137;z>=-201;z-=8){box(4,22,8,0x55534a,-13,10,z,scene);box(4,22,8,0x55534a,13,10,z,scene);box(26,4,8,0x55534a,0,20,z,scene);box(26,3,8,0x655b49,0,0,z,scene);}
- for(const [i,z] of [-145,-159,-173,-187].entries()){const x=i%2?5:-5;const y=i%2?5:13;const m=mesh(rockGeometry,mat(0x716956),x,y,z,scene);m.scale.set(6,6,3);rocks.push({x,y,z,rx:6,ry:6,rz:3});}
- for(const [i,z] of [-18,-38,-60,-82,-105,-128,-151,-165,-179,-195,-214].entries()){const x=[0,7,-7,6,-6,0,5,-5,5,-5,0][i],y=[9,15,5,14,6,10,7,13,7,13,9][i];const ring=mesh(new THREE.TorusGeometry(3.3,.13,8,32),new THREE.MeshBasicMaterial({color:0xffdd66}),x,y,z,scene);gates.push({ring,x,y,z,done:false});}
- const mount=groupAt(scene,0,0,0);ell(mount,0xb67b42,0,0,0,.75,.55,1.5);ell(mount,0xd5a15e,0,.2,-1.5,.45,.45,.65);const beak=mesh(new THREE.ConeGeometry(.28,1.4,4),mat(0xd9a74d),0,.1,-2.25,mount);beak.rotation.x=-Math.PI/2;const wings=[];for(const side of [-1,1]){const wing=groupAt(mount,side*.5,0,0);const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-.8,side*4.5,0,.1,side*2.4,0,1.7,0,0,-.8,side*2.4,0,1.7,0,0,.9],3));geo.computeVertexNormals();mesh(geo,new THREE.MeshStandardMaterial({color:0xc48d54,side:THREE.DoubleSide}),0,0,0,wing);wings.push({wing,side});}
- makeLabel('MIDWAY CHECKPOINT',scene,0,17,-128,'#80ffc8');makeLabel('CAVE EXIT',scene,0,16,-214,'#ffe684');
- return {scene,mount,wings,beasts,rocks,gates,checkpoint:false,waiting:true,passed:0};
+  // World 5: original prehistoric landscape, fully procedural and self-contained.
+  const scene=new THREE.Scene();
+  const haze=0xa6c9b5;
+  scene.background=new THREE.Color(haze);
+  scene.fog=new THREE.FogExp2(haze,.0075);
+  scene.add(new THREE.HemisphereLight(0xffefd3,0x426247,1.65));
+  const sun=new THREE.DirectionalLight(0xffdfae,2.65);
+  sun.position.set(-40,65,30);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x9bc6d3,.48);
+  fill.position.set(40,20,-90);scene.add(fill);
+  const rocks=[],beasts=[],gates=[],waterfalls=[];
+  let seed=81427;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const range=(a,b)=>a+(b-a)*rnd();
+  const tau=Math.PI*2;
+  const texture=(type)=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d'),data=ctx.createImageData(256,256);
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const n=(rnd()-.5)*24;
+      const waves=Math.sin(x*.045+Math.sin(y*.025)*2)*8+Math.sin(y*.061+x*.022)*9;
+      let rgb;
+      if(type==='bark'){
+        const line=Math.sin(x*.52+Math.sin(y*.024)*1.5)*14+Math.sin(x*.21+y*.015)*12;
+        rgb=[119+line+n,91+line+n,65+line+n];
+      }else if(type==='rock'){
+        const lines=Math.sin(y*.18+x*.035+Math.sin(x*.08)*.7)*10;
+        rgb=[144+waves+lines+n,139+waves+lines+n,124+waves+lines+n];
+      }else if(type==='skin'){
+        const sy=y%12,sx=(x+(Math.floor(y/12)%2)*6)%12;
+        const edge=Math.hypot(sx-6,sy-6)>5.7?-21:5;
+        const mottled=Math.sin(x*.032+y*.057)*12+Math.sin(x*.075-y*.041)*8;
+        rgb=[166+edge+mottled+n*.45,166+edge+mottled+n*.45,155+edge+mottled+n*.45];
+      }else if(type==='sand'){
+        rgb=[151+waves+n,139+waves+n,106+waves+n];
+      }else if(type==='wing'){
+        const fine=Math.sin(x*.16+Math.sin(y*.035)*3)*3;
+        rgb=[177+waves*.55+fine+n*.4,143+waves*.5+fine+n*.4,112+waves*.4+fine+n*.4];
+      }else{
+        const grass=Math.sin(x*.14+y*.10)*8;
+        rgb=[100+waves+grass+n,119+waves+grass+n,73+waves+grass+n];
+      }
+      const k=(y*256+x)*4;data.data[k]=rgb[0];data.data[k+1]=rgb[1];data.data[k+2]=rgb[2];data.data[k+3]=255;
+    }
+    ctx.putImageData(data,0,0);
+    if(type==='bark'){
+      for(let j=0;j<45;j++){
+        const x=range(0,256);ctx.beginPath();ctx.moveTo(x,0);
+        for(let y=0;y<=256;y+=12)ctx.lineTo(x+Math.sin(y*.023+j)*range(1,4),y);
+        ctx.strokeStyle=j%2?'#372b2066':'#c29d7444';ctx.lineWidth=range(.5,2.8);ctx.stroke();
+      }
+    }
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  };
+  const groundTex=texture('ground');groundTex.repeat.set(26,48);
+  const rockTex=texture('rock'),barkTex=texture('bark'),skinTex=texture('skin'),wingTex=texture('wing');
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.86,...opts});
+  const groundMat=M(0xb6bd89,{map:groundTex,vertexColors:true});
+  const stone=M(0x97917b,{map:rockTex,roughness:1});
+  const darkStone=M(0x716e60,{map:rockTex,roughness:1});
+  const cliffStone=M(0x817d67,{map:rockTex,roughness:1});
+  const bark=M(0xae9571,{map:barkTex});
+  const leafMat=M(0xffffff,{side:THREE.DoubleSide,vertexColors:true,roughness:.88});
+  const needleMat=M(0x647d43);
+  const skin=[0x788d52,0x9a8b57,0x597970,0x8b9860,0x81794c].map(color=>M(color,{map:skinTex,bumpMap:skinTex,bumpScale:.10}));
+  const belly=[0xa9ac79,0xc1ac78,0x8fae90,0xb2b78b,0xb3a078].map(color=>M(color,{map:skinTex}));
+  const eyeMat=M(0xc6a54b,{roughness:.25});
+  const pupilMat=M(0x161b14,{roughness:.22});
+  const mouthMat=M(0x4c3e30);
+  const nailMat=M(0x777464);
+  const rounded=new THREE.SphereGeometry(1,mobile?16:24,mobile?10:16);
+  const ell=(parent,material,x,y,z,a,b,c)=>{
+    const o=mesh(rounded,material,x,y,z,parent);o.scale.set(a,b,c);return o;
+  };
+  // A tapered smooth tube follows anatomical curves, instead of straight cylinders.
+  function organic(parent,pts,radii,material,steps=18,radial=10,squash=1){
+    const curve=new THREE.CatmullRomCurve3(pts.map(p=>V(...p)));
+    const frames=curve.computeFrenetFrames(steps,false),positions=[],uv=[],indices=[];
+    for(let i=0;i<=steps;i++){
+      const f=i/steps,t=f*(radii.length-1),j=Math.min(radii.length-2,Math.floor(t));
+      const r=lerp(radii[j],radii[j+1],t-j),p=curve.getPointAt(f);
+      for(let k=0;k<=radial;k++){
+        const a=k/radial*tau;
+        const v=p.clone().addScaledVector(frames.normals[i],Math.cos(a)*r).addScaledVector(frames.binormals[i],Math.sin(a)*r*squash);
+        positions.push(v.x,v.y,v.z);uv.push(k/radial,f);
+        if(i<steps&&k<radial){
+          const q=i*(radial+1)+k;indices.push(q,q+1,q+radial+1,q+1,q+radial+2,q+radial+1);
+        }
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
+    // Enforce outward normals regardless of frame handedness.
+    const p=g.attributes.position,n=g.attributes.normal;
+    if(V(n.getX(0),n.getY(0),n.getZ(0)).dot(V(p.getX(0),p.getY(0),p.getZ(0)).sub(curve.getPointAt(0)))<0){
+      const arr=g.index.array;for(let i=0;i<arr.length;i+=3){const a=arr[i+1];arr[i+1]=arr[i+2];arr[i+2]=a;}g.computeVertexNormals();
+    }
+    return mesh(g,material,0,0,0,parent);
+  }
+  const rugged=new THREE.IcosahedronGeometry(1,2);
+  {
+    const p=rugged.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const f=1+.11*Math.sin(x*9+y*5)*Math.sin(z*8-y*6)+.055*Math.sin(x*17+z*13);
+      p.setXYZ(i,x*f,y*f,z*f);
+    }
+    rugged.computeVertexNormals();
+  }
+  const boulder=(x,y,z,a,b,c,material=stone,parent=scene)=>{
+    const o=mesh(rugged,material,x,y,z,parent);o.scale.set(a,b,c);o.rotation.y=range(-Math.PI,Math.PI);return o;
+  };
+  function elevation(x,z){
+    const edge=Math.min(1,Math.max(0,(Math.abs(x)-13)/18));
+    const land=-.85+edge*(2.0+1.6*Math.sin(z*.082+x*.09)+1.25*Math.sin(x*.17-z*.039));
+    const riverDistance=Math.abs(x-(34+Math.sin(z*.045)*5));
+    return riverDistance<5.7?lerp(.3,land,clamp((riverDistance-3.7)/2,0,1)):land;
+  }
+  // Terrain is real 3D geometry; leave the original flight corridor clear.
+  const terrain=new THREE.PlaneGeometry(170,290,68,116);terrain.rotateX(-Math.PI/2);terrain.translate(0,0,-106);
+  const tp=terrain.attributes.position,colors=[];
+  for(let i=0;i<tp.count;i++){
+    const x=tp.getX(i),z=tp.getZ(i),h=elevation(x,z);
+    tp.setY(i,h);
+    const v=.76+.15*Math.sin(x*.37+z*.17)+.08*Math.cos(z*.6);
+    colors.push(v*.97,v,Math.max(.55,v*.82));
+  }
+  terrain.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));terrain.computeVertexNormals();mesh(terrain,groundMat,0,0,0,scene);
+  // Distant layered escarpments and forested mountains.
+  for(const side of [-1,1]){
+    for(let j=0;j<12;j++){
+      const z=-j*22+14;
+      boulder(side*range(50,76),range(4,11),z,range(14,31),range(17,38),range(13,33),j%3===0?cliffStone:stone);
+    }
+    for(let j=0;j<18;j++){
+      const x=side*range(18,48),z=range(-231,12);
+      boulder(x,elevation(x,z)+range(-.3,.55),z,range(1.8,5.7),range(1,3.4),range(1.9,5.5),j%2?darkStone:stone);
+    }
+  }
+  for(let j=0;j<5;j++)boulder(-45+j*24,2,-265,range(16,27),range(24,43),range(16,26),cliffStone);
+  // Meandering river and a waterfall on the distant cliff, away from the flight path.
+  const waterMat=M(0x427f8c,{roughness:.27,metalness:.10,transparent:true,opacity:.87,side:THREE.DoubleSide});
+  const riverV=[],riverUV=[],riverI=[];
+  for(let i=0;i<=100;i++){
+    const z=12-i*2.55,x=34+Math.sin(z*.045)*5,w=4.1+Math.sin(z*.1)*.8;
+    riverV.push(x-w,1.48,z,x+w,1.48,z);riverUV.push(0,i/10,1,i/10);
+    if(i<100){const n=i*2;riverI.push(n,n+1,n+2,n+1,n+3,n+2);}
+  }
+  const river=new THREE.BufferGeometry();river.setAttribute('position',new THREE.Float32BufferAttribute(riverV,3));river.setAttribute('uv',new THREE.Float32BufferAttribute(riverUV,2));river.setIndex(riverI);river.computeVertexNormals();mesh(river,waterMat,0,0,0,scene);
+  const waterFoam=new THREE.MeshBasicMaterial({color:0xd2e9db,transparent:true,opacity:.55,depthWrite:false});
+  for(let j=0;j<28;j++){
+    const z=range(-239,9),x=34+Math.sin(z*.045)*5+range(-2.8,2.8);
+    const o=ell(scene,waterFoam,x,1.52,z,range(.3,1.4),.014,range(.06,.19));o.rotation.y=range(-.3,.3);
+  }
+  boulder(43,10,-109,12,17,11,cliffStone);
+  for(let j=0;j<7;j++){
+    const o=mesh(new THREE.PlaneGeometry(.7,18,1,5),new THREE.MeshBasicMaterial({color:j%2?0xb8e2de:0xe0f7eb,transparent:true,opacity:.52,side:THREE.DoubleSide,depthWrite:false}),38+j*.7,10.5,-99.5,scene);
+    o.rotation.x=-.14;waterfalls.push(o);
+  }
+  for(let j=0;j<14;j++)ell(scene,waterFoam,range(38,44),1.6,-98+range(-1.5,1.5),range(.25,1.5),.12,range(.2,.7));
+  // Instanced foliage with individual fern leaflets, curved boughs and layered crowns.
+  const instanceBatches=[];
+  function batch(geometry,material){
+    const records=[];
+    instanceBatches.push({geometry,material,records});
+    return records;
+  }
+  function instance(list,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,color=null){
+    list.push({x,y,z,sx,sy,sz,rx,ry,rz,color});
+  }
+  const trunkList=batch(new THREE.CylinderGeometry(.42,1,1,10),bark);
+  const branchList=batch(new THREE.CylinderGeometry(.32,1,1,7),bark);
+  const crownList=batch(new THREE.IcosahedronGeometry(1,1),needleMat);
+  function twig(a,b,r,list=branchList){
+    const d=b.clone().sub(a),q=new THREE.Quaternion().setFromUnitVectors(V(0,1,0),d.clone().normalize()),e=new THREE.Euler().setFromQuaternion(q),p=a.clone().addScaledVector(d,.5);
+    instance(list,p.x,p.y,p.z,r,d.length(),r,e.x,e.y,e.z);
+  }
+  function frondGeometry(){
+    const pos=[],col=[];
+    const emit=(a,b,c,t)=>{
+      pos.push(...a,...b,...c);
+      for(let n=0;n<3;n++)col.push(t*(n===1?.83:1),t*(n===1?.96:1),t*.57);
+    };
+    function spine(t){return [0,Math.sin(t*Math.PI)*.34+t*.18,t*1.8];}
+    for(let i=0;i<13;i++){
+      const t=i/14+.04,a=spine(t),b=spine(t+.055),w=.43*Math.sin(t*Math.PI)**.7;
+      emit([-.018,a[1],a[2]],[.018,a[1],a[2]],b,.68);
+      for(const sign of [-1,1]){
+        const tip=[sign*w,a[1]-.09,a[2]+.18],mid=[sign*w*.48,a[1]+.048,a[2]+.10];
+        emit(a,mid,tip,.75+.18*Math.sin(i*.9));emit(a,tip,b,.63+.19*Math.sin(i*.6));emit(b,tip,mid,.80);
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();return g;
+  }
+  const fronds=batch(frondGeometry(),leafMat);
+  function fern(x,y,z,size,up=0){
+    const angle=range(0,tau);
+    for(let j=0;j<9;j++){
+      instance(fronds,x,y,z,size,size,size,up+range(-.25,.22),angle+j*tau/9,0,0x9ebd76);
+    }
+  }
+  // Towering araucaria-like conifers and low cycads.
+  for(const side of [-1,1]){
+    for(let i=0;i<(mobile?34:53);i++){
+      const x=side*range(16,56),z=range(-237,15);
+      if(z<-131&&z>-205&&Math.abs(x)<21)continue;
+      if(side===1&&Math.abs(x-(34+Math.sin(z*.045)*5))<6)continue;
+      const y=elevation(x,z),h=range(8,18),r=h*.063;
+      twig(V(x,y,z),V(x+range(-.45,.45),y+h,z),r,trunkList);
+      const levels=Math.floor(range(3,5)),phase=range(0,tau);
+      for(let j=0;j<levels;j++){
+        const f=.48+j*.48/levels,yy=y+h*f,span=h*(.22-.105*j/levels);
+        const n=5+(j%2);
+        for(let k=0;k<n;k++){
+          const a=phase+k*tau/n+j*.5,dx=Math.cos(a)*span,dz=Math.sin(a)*span;
+          twig(V(x,yy,z),V(x+dx,yy+range(.1,.65),z+dz),r*.24);
+          const tint=[0x91a56e,0x7b9664,0x627c57,0xa2b282][(i+k+j)%4];
+          instance(crownList,x+dx*.8,yy+.5,z+dz*.8,span*.67,span*.28,span*.45,range(-.1,.1),-a,0,tint);
+        }
+      }
+      instance(crownList,x,y+h,z,h*.14,h*.10,h*.14,0,phase,0,0x96af77);
+      if(i%2===0)fern(x+range(-2,2),y+.1,z,range(.75,1.35));
+    }
+    for(let i=0;i<(mobile?36:70);i++){
+      const z=range(-231,12),x=side*range(13.2,27);
+      if(z<-131&&z>-205&&Math.abs(x)<18)continue;
+      const y=elevation(x,z),size=range(.7,1.7);
+      if(i%5===0){
+        twig(V(x,y,z),V(x,y+size*1.65,z),size*.32,trunkList);
+        fern(x,y+size*1.65,z,size,.12);
+      }else fern(x,y+.14,z,size,-.2);
+    }
+  }
+  const dummy=new THREE.Object3D(),tint=new THREE.Color();
+  for(const {geometry,material,records} of instanceBatches){
+    if(!records.length)continue;
+    const o=new THREE.InstancedMesh(geometry,material,records.length);
+    records.forEach((r,i)=>{
+      dummy.position.set(r.x,r.y,r.z);dummy.scale.set(r.sx,r.sy,r.sz);dummy.rotation.set(r.rx,r.ry,r.rz);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);
+      if(r.color!==null)o.setColorAt(i,tint.setHex(r.color));
+    });
+    o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true;
+    o.computeBoundingSphere();scene.add(o);
+  }
+  // Soft ground shadows ground the moving sauropods without costly live shadow maps.
+  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=64;
+  const sc=shadowCanvas.getContext('2d'),gradient=sc.createRadialGradient(32,32,3,32,32,32);
+  gradient.addColorStop(0,'rgba(25,35,20,.56)');gradient.addColorStop(.6,'rgba(25,35,20,.28)');gradient.addColorStop(1,'rgba(25,35,20,0)');
+  sc.fillStyle=gradient;sc.fillRect(0,0,64,64);
+  const shadowTex=new THREE.CanvasTexture(shadowCanvas);
+  const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+  function beast(z,side,i){
+    const g=groupAt(scene,side*9,0,z),s=skin[i],b=belly[i];
+    const shadow=mesh(new THREE.PlaneGeometry(12,17),shadowMat,side*9,-.68,z,scene);shadow.rotation.x=-Math.PI/2;
+    ell(g,s,0,5,0,2.65,2.45,4.7);
+    ell(g,b,0,4.05,-.1,2.05,1.25,3.75);
+    ell(g,s,0,5.15,-2.4,2.25,2.18,2.45);
+    ell(g,s,0,5.05,2.35,2.48,2.25,2.34);
+    const legs=[];
+    for(const x of [-1.65,1.65])for(const zz of [-2.5,2.5]){
+      const leg=groupAt(g,x,4.6,zz);
+      organic(leg,[[0,.4,0],[0,-1.25,.07],[.07,-2.55,-.16],[.10,-4.2,.03]],[.95,.73,.62,.54],s,15,10);
+      ell(leg,b,.1,-4.26,-.12,.65,.42,.92);
+      for(let j=-1;j<=1;j++)ell(leg,nailMat,.1+j*.28,-4.40,-.77,.13,.16,.25);
+      legs.push({leg,phase:(x>0?Math.PI:0)+(zz>0?Math.PI:0)});
+    }
+    const neck=groupAt(g,0,6,-3);
+    organic(neck,[[0,-.45,.25],[0,1.1,-.28],[0,3.4,-.7],[0,5.8,-.55],[0,8,-1]],[1.30,1.12,.85,.59,.48],s,28,12);
+    organic(neck,[[0,.0,-.74],[0,2.5,-1.19],[0,5.0,-1.10],[0,7.7,-1.42]],[.42,.42,.27,.18],b,18,8);
+    ell(neck,s,0,8.04,-1.15,.71,.58,1.15);
+    ell(neck,b,0,7.84,-1.93,.59,.32,.75);
+    ell(neck,s,0,8.09,-2.0,.60,.37,.72);
+    for(const x of [-1,1]){
+      ell(neck,mouthMat,x*.575,7.9,-1.94,.034,.042,.55);
+      ell(neck,eyeMat,x*.65,8.2,-1.42,.085,.15,.16);
+      ell(neck,pupilMat,x*.706,8.2,-1.43,.036,.09,.09);
+      ell(neck,pupilMat,x*.36,8.19,-2.55,.08,.045,.045);
+    }
+    const tail=groupAt(g,0,5,4);
+    organic(tail,[[0,0,-.6],[0,-.15,1.55],[.12,-.55,3.5],[.20,-.85,5.2],[.3,-.54,7]],[1.3,1,.59,.28,.045],s,28,12);
+    // Small raised scales along the back, with natural variations.
+    for(let j=0;j<13;j++){
+      const zz=-3.9+j*.60,yy=7.15-.065*zz*zz;
+      ell(g,s,0,yy,zz,.19,.18+range(0,.13),.28);
+    }
+    beasts.push({g,neck,tail,side,z,i,legs,shadow});
+  }
+  [-24,-46,-69,-94,-119].forEach((z,i)=>beast(z,i%2?1:-1,i));
+  // Irregular cave: same playable boundaries and same obstacle positions as v1.2.
+  const caveBlock=new THREE.BoxGeometry(1,1,1,4,4,4);
+  {
+    const p=caveBlock.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const noise=.045*Math.sin(x*16+y*13+z*7)*Math.sin(z*10-y*8+x*5);
+      p.setXYZ(i,x+noise,y+noise*.65,z+noise);
+    }
+    caveBlock.computeVertexNormals();
+  }
+  function caveSlab(x,y,z,w,h,d,material){
+    const o=mesh(caveBlock,material,x,y,z,scene);o.scale.set(w,h,d);return o;
+  }
+  for(let z=-137;z>=-201;z-=8){
+    caveSlab(-13,10,z,4,22,8.6,darkStone);caveSlab(13,10,z,4,22,8.6,darkStone);
+    caveSlab(0,20,z,26,4,8.6,darkStone);caveSlab(0,0,z,26,3,8.6,stone);
+    for(const side of [-1,1]){
+      boulder(side*13.5,range(7,15),z+range(-2,2),range(2.2,3),range(4,7),range(3,4),stone);
+      boulder(side*14.8,21,z,range(5,7),range(3.5,6.5),range(5,7),darkStone);
+      boulder(side*12.4,1.5,z,range(1.5,2),range(1,2.6),range(2,3.5),darkStone);
+      // Roof-edge formations stay outside the legal x/y flight envelope.
+      organic(scene,[[side*10.7,20,z],[side*10.9,18.7,z+.22],[side*11.2,16.5,z+.5]],[1.15,.62,.07],stone,10,7);
+    }
+    for(let j=0;j<3;j++)boulder(range(-8,8),19.7,z+range(-2,2),range(1.2,2.7),range(1.2,2.1),range(1,3),stone);
+  }
+  for(const side of [-1,1]){
+    boulder(side*17,9,-134,9,13,7,cliffStone);
+    boulder(side*21,11,-198,10,14,8,cliffStone);
+  }
+  boulder(0,24,-134,15,5,5,cliffStone);
+  boulder(0,23,-201,15,5,5,cliffStone);
+  // The visible silhouette of each rock matches its existing collision ellipsoid.
+  for(const [i,z] of [-145,-159,-173,-187].entries()){
+    const x=i%2?5:-5,y=i%2?5:13;
+    const o=mesh(rugged,stone,x,y,z,scene);o.scale.set(6,6,3);
+    rocks.push({x,y,z,rx:6,ry:6,rz:3});
+    const side=i%2?1:-1;
+    boulder(x+side*1.4,y+(i%2?-1.3:1.3),z,2.2,2.5,1.6,darkStone);
+  }
+  // Subtle pools of warm mineral light make the cave readable from both directions.
+  for(const [i,z] of [-140,-157,-174,-193].entries()){
+    const side=i%2?1:-1;
+    const light=new THREE.PointLight(0xffc88d,48,20,2);light.position.set(side*10.3,11,z);scene.add(light);
+  }
+  // All 11 flight rings and checkpoint positions remain exactly the same.
+  const ringGeo=new THREE.TorusGeometry(3.3,.13,10,48);
+  const ringMaterial=new THREE.MeshStandardMaterial({color:0xffd477,emissive:0xffbb45,emissiveIntensity:1.8,roughness:.38,metalness:.16});
+  const checkpointRing=ringMaterial.clone();checkpointRing.color.setHex(0x88ffcd);checkpointRing.emissive.setHex(0x55eaaa);
+  for(const [i,z] of [-18,-38,-60,-82,-105,-128,-151,-165,-179,-195,-214].entries()){
+    const x=[0,7,-7,6,-6,0,5,-5,5,-5,0][i],y=[9,15,5,14,6,10,7,13,7,13,9][i];
+    const ring=mesh(ringGeo,i===5?checkpointRing:ringMaterial,x,y,z,scene);
+    gates.push({ring,x,y,z,done:false});
+  }
+  // Rideable pterosaur: sculpted body, crest, beak, membrane wings and articulated tips.
+  const mount=groupAt(scene,0,0,0);
+  const pSkin=M(0x9b7555,{map:skinTex,bumpMap:skinTex,bumpScale:.045});
+  const pBelly=M(0xc0a883,{map:skinTex});
+  const pBeak=M(0xa18753,{roughness:.6});
+  const pBone=M(0x79583d,{map:skinTex});
+  const leather=M(0xd6aa82,{map:wingTex,side:THREE.DoubleSide,roughness:.88});
+  const vein=M(0xa37c5e,{roughness:.9});
+  ell(mount,pSkin,0,0,.12,.74,.58,1.47);
+  ell(mount,pBelly,0,-.29,-.04,.56,.32,1.08);
+  organic(mount,[[0,.0,-.75],[0,.22,-1.24],[0,.38,-1.58]],[.47,.36,.30],pSkin,12,10);
+  ell(mount,pSkin,0,.42,-1.65,.36,.39,.61);
+  // Flattened tapered beak and rear crest (original pterosaur design).
+  organic(mount,[[0,.32,-1.95],[0,.27,-2.48],[0,.22,-3.12]],[.25,.145,.012],pBeak,16,10,.75);
+  organic(mount,[[0,.57,-1.51],[0,1.00,-1.13],[0,1.26,-.60],[0,1.31,-.19]],[.24,.19,.09,.01],pSkin,14,8,.55);
+  for(const sign of [-1,1]){
+    ell(mount,eyeMat,sign*.315,.50,-1.77,.056,.10,.11);
+    ell(mount,pupilMat,sign*.356,.50,-1.79,.028,.058,.052);
+    ell(mount,mouthMat,sign*.19,.28,-2.14,.018,.022,.34);
+    organic(mount,[[sign*.34,-.30,.73],[sign*.53,-.58,1.10],[sign*.40,-.61,1.42]],[.16,.12,.08],pSkin,10,7);
+    for(let j=0;j<3;j++)organic(mount,[[sign*.40+j*.085,-.60,1.37],[sign*.40+j*.085,-.68,1.70]],[.045,.013],pBone,5,6);
+  }
+  // A fitted saddle connects Aidan's existing skeleton rider to the mount.
+  ell(mount,M(0x564035),0,.50,.22,.58,.15,.65);
+  const harnessMat=M(0x6e4d37);
+  const harness=mesh(new THREE.TorusGeometry(.68,.065,8,28),harnessMat,0,0,.45,mount);harness.scale.y=.84;
+  // A membrane surface between a curved leading edge and swept trailing edge.
+  function membrane(parent,side,sections){
+    const P=[],UV=[],I=[],rows=16,cols=9;
+    function interp(f,k){
+      const n=f*(sections.length-1),j=Math.min(sections.length-2,Math.floor(n));
+      return lerp(sections[j][k],sections[j+1][k],n-j);
+    }
+    for(let i=0;i<=rows;i++){
+      const f=i/rows,x=interp(f,0),front=interp(f,1),back=interp(f,2),height=interp(f,3);
+      for(let j=0;j<=cols;j++){
+        const q=j/cols;
+        P.push(side*x,height-Math.sin(q*Math.PI)*.16*Math.sin(f*Math.PI*.85),lerp(front,back,q));
+        UV.push(f,q);
+        if(i<rows&&j<cols){const n=i*(cols+1)+j;I.push(n,n+cols+1,n+1,n+1,n+cols+1,n+cols+2);}
+      }
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));geo.setIndex(I);geo.computeVertexNormals();
+    mesh(geo,leather,0,0,0,parent);
+    const a=sections.map(q=>[side*q[0],q[3]+.035,q[1]]);
+    organic(parent,a,sections.map((q,i)=>lerp(.125,.035,i/(sections.length-1))),pSkin,14,8);
+    for(let j=1;j<sections.length-1;j++){
+      const [x,f,b,y]=sections[j],root=sections[Math.max(0,j-1)];
+      organic(parent,[[side*root[0],root[3]-.02,root[1]+.02],[side*x,y-.035,lerp(f,b,.48)],[side*x,y-.015,b-.015]],[.026,.018,.006],vein,8,5);
+    }
+  }
+  const wings=[];
+  for(const side of [-1,1]){
+    const wing=groupAt(mount,side*.55,.06,-.05);
+    membrane(wing,side,[[0,-.68,1.05,0],[.65,-.82,1.35,.10],[1.35,-.67,1.45,.03],[2.05,-.52,.86,-.03]]);
+    const tip=groupAt(wing,side*2.05,-.03,-.52);
+    membrane(tip,side,[[0,0,1.38,0],[.85,.08,.97,-.06],[1.65,.26,.72,-.14],[2.05,.42,.44,-.19]]);
+    // Knuckle and small free claws at the wrist.
+    ell(wing,pSkin,side*2.05,-.02,-.52,.16,.12,.15);
+    for(let j=0;j<3;j++)organic(wing,[[side*(1.97+j*.065),-.02,-.56],[side*(2.02+j*.065),-.05,-.72]],[.04,.009],pBone,5,6);
+    wings.push({wing,side,tip});
+  }
+  makeLabel('MIDWAY CHECKPOINT',scene,0,17,-128,'#80ffc8');
+  makeLabel('CAVE EXIT',scene,0,16,-214,'#ffe684');
+  return {scene,mount,wings,beasts,rocks,gates,waterfalls,checkpoint:false,waiting:true,passed:0};
 }
 function enterDino(){if(!dino)dino=createDino();world='dino';playing=true;dino.checkpoint=false;dino.passed=0;dino.gates.forEach(g=>{g.done=false;g.ring.visible=true;});dino.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;$('worldName').textContent='Dinosaur Flight';$('upButton').textContent='FLY UP';$('downButton').textContent='DIVE';$('downButton').style.display='';$('score').textContent='Flight Rings: 0 / '+dino.gates.length;dinoRespawn(false);announce('Fly through the rings! WASD move, Space rises, Shift dives.',4500);}
-function dinoRespawn(show=true){const c=dino;resetMotion();player.position.set(0,10,c.checkpoint?-128:5);c.waiting=true;c.mount.rotation.set(0,0,0);c.mount.position.copy(player.position).add(V(0,-1.5,0));camera.position.copy(player.position.clone().add(V(0,4,10)));$('checkpoint').textContent=c.checkpoint?'Checkpoint: Cave Entrance':'Checkpoint: Jungle Start';if(show)announce('Try again! Move to resume flying.',2200);}
+function dinoRespawn(show=true){const c=dino;resetMotion();player.position.set(0,10,c.checkpoint?-128:5);c.waiting=true;c.mount.rotation.set(0,0,0);c.mount.position.copy(player.position).add(V(0,-.84,0));camera.position.copy(player.position.clone().add(V(0,4,10)));$('checkpoint').textContent=c.checkpoint?'Checkpoint: Cave Entrance':'Checkpoint: Jungle Start';if(show)announce('Try again! Move to resume flying.',2200);}
 function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.position;previousPosition.copy(p);
  const move=V((keys.d?1:0)-(keys.a?1:0),(keys[' ']?1:0)-(keys.shift?1:0),(keys.s?1:0)-(keys.w?1:0));
  const moving=move.lengthSq()>0;
@@ -3631,10 +4023,18 @@ function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.positio
  if(!c.waiting)p.addScaledVector(velocity,dt);
  p.x=clamp(p.x,-10,10);p.y=clamp(p.y,3,17);p.z=clamp(p.z,-228,15);
  faceDirection(velocity,dt);
- c.mount.position.copy(p).add(V(0,-1.5,0));
+ c.mount.position.copy(p).add(V(0,-.84,0));
  c.mount.rotation.y=player.rotation.y;
  c.mount.rotation.z=lerp(c.mount.rotation.z,-velocity.x*.025,1-Math.exp(-dt*7));
- c.wings.forEach(({wing,side})=>wing.rotation.z=side*Math.sin(t*7)*.42);for(const b of c.beasts){b.g.position.x=b.side*7+Math.sin(t*.9+b.i)*5;b.neck.rotation.z=Math.sin(t*1.2+b.i)*.55;b.tail.rotation.y=Math.sin(t*1.5+b.i)*.65;const a=V();b.neck.getWorldPosition(a);const end=V(0,8,-1).applyMatrix4(b.neck.matrixWorld);const line=end.clone().sub(a);const f=clamp(p.clone().sub(a).dot(line)/line.lengthSq(),0,1);if(!c.waiting&&(p.distanceTo(a.addScaledVector(line,f))<2.1|| (Math.abs(p.z-b.z)<4&&Math.abs(p.x-b.g.position.x)<3.2&&p.y<8))){dinoRespawn();return;}}
+ // Visual animation only. Existing input, positions and collision checks remain unchanged.
+ c.wings.forEach(({wing,side,tip})=>{
+   wing.rotation.z=side*Math.sin(t*7)*.42;
+   tip.rotation.z=side*Math.sin(t*7-.75)*.23;
+ });
+ c.waterfalls.forEach((w,i)=>w.material.opacity=.42+.12*Math.sin(t*5+i));
+ body.rotation.x=-.10;
+ limbs.forEach(l=>{l.leg.rotation.z=l.side*.52;l.leg.rotation.x=.22;l.arm.rotation.x=.93;l.arm.rotation.z=-l.side*.12;});
+ for(const b of c.beasts){b.g.position.x=b.side*7+Math.sin(t*.9+b.i)*5;b.neck.rotation.z=Math.sin(t*1.2+b.i)*.55;b.tail.rotation.y=Math.sin(t*1.5+b.i)*.65;b.legs.forEach(({leg,phase})=>leg.rotation.x=Math.sin(t*2.4+b.i+phase)*.18);b.shadow.position.x=b.g.position.x;const a=V();b.neck.getWorldPosition(a);const end=V(0,8,-1).applyMatrix4(b.neck.matrixWorld);const line=end.clone().sub(a);const f=clamp(p.clone().sub(a).dot(line)/line.lengthSq(),0,1);if(!c.waiting&&(p.distanceTo(a.addScaledVector(line,f))<2.1|| (Math.abs(p.z-b.z)<4&&Math.abs(p.x-b.g.position.x)<3.2&&p.y<8))){dinoRespawn();return;}}
  for(const r of c.rocks){if(!c.waiting&&((p.x-r.x)/r.rx)**2+((p.y-r.y)/r.ry)**2+((p.z-r.z)/r.rz)**2<1.15){dinoRespawn();return;}}
  if(p.z<-128&&!c.checkpoint){c.checkpoint=true;$('checkpoint').textContent='Checkpoint: Cave Entrance';announce('CHECKPOINT SAVED!');}
  for(const g of c.gates){
