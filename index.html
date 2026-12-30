@@ -32,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 0.8</div>
+  <div id="version">Version 0.9</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 0.8</small>
+  <small>Version 0.9</small>
 </div>
 
 <script type="module">
@@ -106,11 +106,13 @@ const materialCache=new Map();
 
 function mat(color,emissive=0x000000){
   const key=color+':'+emissive;
+
   if(!materialCache.has(key)){
     materialCache.set(key,new THREE.MeshStandardMaterial({
       color,emissive,roughness:.65
     }));
   }
+
   return materialCache.get(key);
 }
 
@@ -917,7 +919,7 @@ function makeLabel(text,parent,x,y,z,color='#ffffff'){
 }
 
 // ========================================
-// VERSION 0.7 UNDERWATER MIDWAY CHECKPOINT
+// UNDERWATER MIDWAY CHECKPOINT
 // ========================================
 
 const reefCheckpointGroup=groupAt(reef,0,8,-60);
@@ -1469,7 +1471,7 @@ function createSpace(){
   makeLabel('VOLCANO',scene,0,6.5,-94,'#ffe684');
 
   // ========================================
-  // VERSION 0.7 PLAYER-ACTIVATED METEORS
+  // PLAYER-ACTIVATED METEORS
   // ========================================
 
   const lanes=[-10,-23,-35,-53,-65,-78].map((z,i)=>{
@@ -2833,7 +2835,7 @@ function updateCandy(dt,t){
 }
 
 // ========================================
-// VERSION 0.7 IMPROVED METEOR ATTACKS
+// IMPROVED METEOR ATTACKS
 // ========================================
 
 function updateMeteors(c,dt){
@@ -2842,9 +2844,6 @@ function updateMeteors(c,dt){
 
     const distanceAhead=
       player.position.z-lane.z;
-
-    // The meteor activates when the player
-    // approaches the next lane.
 
     if(
       !lane.active&&
@@ -2909,9 +2908,6 @@ function updateMeteors(c,dt){
 
       lane.warning.material.opacity=0;
 
-      // Repeat if the player is still waiting
-      // near this meteor crossing.
-
       if(lane.age>3.8){
 
         if(distanceAhead<-3){
@@ -2929,17 +2925,16 @@ function updateMeteors(c,dt){
 }
 
 // ========================================
-// VERSION 0.7 LASER TIMING
+// LASER TIMING
 // ========================================
 
 function updateLasers(c){
 
   for(const laser of c.lasers){
 
-    // Each cycle consists of:
-    // 0.8 seconds warning
-    // 2 seconds active
-    // 1.8 seconds off
+    // 0.8 seconds warning.
+    // 2 seconds active.
+    // 1.8 seconds off.
 
     const phase=(c.time+laser.offset)%4.6;
 
@@ -3123,8 +3118,7 @@ function updateSpace(dt,t){
       }
     }
 
-    // Active red lasers are dangerous.
-    // Jumping high enough clears them safely.
+    // Active red laser collision detection.
 
     for(const laser of c.lasers){
 
@@ -3207,6 +3201,7 @@ function updateSpace(dt,t){
 
 // ========================================
 // WORLD 4: VOLCANO VALLEY
+// VERSION 0.9
 // ========================================
 
 function createVolcano(){
@@ -3214,26 +3209,22 @@ function createVolcano(){
   const scene=new THREE.Scene();
 
   scene.background=new THREE.Color(0x3c171a);
-  scene.fog=new THREE.FogExp2(0x3c171a,.018);
+  scene.fog=new THREE.FogExp2(0x3c171a,.009);
 
   scene.add(new THREE.HemisphereLight(
     0xffc9a5,0x7e2613,2.1
   ));
 
   const sun=new THREE.DirectionalLight(0xffd2aa,2.5);
-
   sun.position.set(-20,35,15);
-
   scene.add(sun);
 
   const glow=new THREE.PointLight(0xff4c05,95,45);
-
   glow.position.set(0,5,-30);
-
   scene.add(glow);
 
   // ========================================
-  // ANIMATED FLOWING LAVA
+  // APPROVED LAVA - UNCHANGED
   // ========================================
 
   const lavaMat=new THREE.ShaderMaterial({
@@ -3314,64 +3305,168 @@ function createVolcano(){
   lava.rotation.x=-Math.PI/2;
 
   // ========================================
-  // VOLCANIC ROCK PLATFORMS
+  // TEXTURED BASALT VOLCANIC ROCK
   // ========================================
 
-  // Each entry contains:
-  // X position, platform height, Z position,
-  // platform width, platform depth.
+  const canvas=document.createElement('canvas');
+
+  canvas.width=256;
+  canvas.height=256;
+
+  const ctx=canvas.getContext('2d');
+
+  const image=ctx.createImageData(256,256);
+
+  for(let y=0;y<256;y++){
+
+    for(let x=0;x<256;x++){
+
+      const k=(y*256+x)*4;
+
+      const grain=
+        random(-19,19)+
+        Math.sin(x*.09+Math.sin(y*.14)*2)*9+
+        Math.cos(y*.22+x*.08)*6;
+
+      image.data[k]=67+grain;
+      image.data[k+1]=62+grain;
+      image.data[k+2]=60+grain;
+      image.data[k+3]=255;
+    }
+  }
+
+  ctx.putImageData(image,0,0);
+
+  ctx.lineWidth=1.7;
+
+  ctx.strokeStyle='rgba(12,9,10,.65)';
+
+  for(let k=0;k<30;k++){
+
+    let x=random(0,256);
+    let y=random(0,256);
+
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+
+    for(let j=0;j<5;j++){
+
+      x+=random(-16,16);
+      y+=random(4,18);
+
+      ctx.lineTo(x,y);
+    }
+
+    ctx.stroke();
+  }
+
+  const basaltTex=new THREE.CanvasTexture(canvas);
+
+  basaltTex.colorSpace=THREE.SRGBColorSpace;
+
+  const basaltTop=new THREE.MeshStandardMaterial({
+    map:basaltTex,
+    color:0xb5aaa1,
+    roughness:.98
+  });
+
+  const basaltSide=new THREE.MeshStandardMaterial({
+    color:0x393033,
+    roughness:1,
+    flatShading:true
+  });
+
+  // ========================================
+  // NEW MOVING ROCK PLATFORM COURSE
+  // ========================================
+
+  // X, height, Z, width, depth,
+  // movement distance, period, phase.
+  //
+  // Platform 0: stationary starting island.
+  // Platforms 1-3: moving platforms.
+  // Platform 4: stationary midway checkpoint.
+  // Platforms 5-7: moving platforms.
+  // Platform 8: stationary finish island.
 
   const layout=[
-    [0,2.5,5,9,8],
-    [0,2.5,-4,7,6],
-    [2.5,3,-13,7,6.5],
-    [-2,3.5,-22,7,6.5],
-    [0,3.3,-31,9,8],
-    [3,3.7,-40,7.5,6.5],
-    [-1.5,4.2,-49,7,6.5],
-    [0,4.6,-58,7.5,6.5],
-    [0,4.5,-67,10,9]
+    [0,2.5,5,9,8,0,6,0],
+    [-5,2.7,-3,5.2,6.2,1.8,5.6,0],
+    [-3.2,3.2,-11,5.5,6.2,3.2,6.4,1.4],
+    [4.8,3.5,-19,5.8,6.2,2.1,6.0,3.2],
+    [0,3.3,-28,9,8,0,6,0],
+    [5,3.7,-37,5.5,6.2,2,5.8,.4],
+    [2.8,4.1,-45,5.6,6.2,3.3,6.8,2.2],
+    [-4.8,4.4,-53,5.5,6.2,2,6.2,3.8],
+    [0,4.5,-62,10,9,0,6,0]
   ];
 
   const rockGeo=new THREE.DodecahedronGeometry(1,0);
 
-  const platforms=layout.map(([x,top,z,w,d],index)=>{
+  const platforms=layout.map(
+    ([x,top,z,w,d,amplitude,period,phase],index)=>{
+
+    const group=groupAt(scene,x,top,z);
 
     const p={
-      x,top,z,w,d,index,circle:false
+      x,
+      baseX:x,
+      top,
+      z,
+      w,
+      d,
+      index,
+      circle:false,
+      group,
+      amplitude,
+      period,
+      phase,
+      deltaX:0
     };
 
-    box(
-      w,top+.65,d,
-      0x353239,
-      x,(top-.65)/2,z,scene
+    // Solid basalt landing surface.
+
+    const slab=mesh(
+      new THREE.BoxGeometry(w,.42,d),
+      basaltTop,
+      0,-.21,0,
+      group
     );
 
-    box(
-      w,.24,d,
-      0x66605e,
-      x,top-.12,z,scene
+    // Irregular volcanic rock underneath.
+
+    const skirt=mesh(
+      new THREE.CylinderGeometry(1,.72,1.55,8),
+      basaltSide,
+      0,-.98,0,
+      group
     );
 
-    // Rough volcanic rocks along the platform sides.
+    skirt.scale.set(
+      w*.52,
+      1,
+      d*.52
+    );
 
-    for(let i=0;i<9;i++){
+    skirt.rotation.y=Math.PI/8;
 
-      const side=i%2===0?-1:1;
+    for(let j=0;j<12;j++){
+
+      const side=j%2===0?-1:1;
 
       const r=mesh(
         rockGeo,
-        mat(i%3===0?0x4b4140:0x29282b),
-        x+side*(w/2-.25),
-        random(.25,top-.55),
-        z+random(-d/2+.6,d/2-.6),
-        scene
+        mat(j%3===0?0x504441:0x30282b),
+        side*(w/2-.38),
+        random(-1.18,-.7),
+        random(-d/2+.55,d/2-.55),
+        group
       );
 
       r.scale.set(
-        random(.45,.85),
-        random(.4,.85),
-        random(.6,1.1)
+        random(.48,.85),
+        random(.47,.7),
+        random(.55,1.0)
       );
 
       r.rotation.set(
@@ -3381,126 +3476,331 @@ function createVolcano(){
       );
     }
 
-    // Glowing platform edges.
+    // Glowing hot seams below platform edges.
 
     for(const side of [-1,1]){
 
       mesh(
-        new THREE.BoxGeometry(w*.9,.09,.08),
+        new THREE.BoxGeometry(
+          w*.82,.075,.06
+        ),
         mat(0xff6130,0x9c1900),
-        x,
-        top-.28,
-        z+side*(d/2-.04),
-        scene
+        0,
+        -.45,
+        side*(d/2-.04),
+        group
       );
+    }
+
+    // Mark moving rocks with directional arrows.
+
+    if(amplitude>0){
+
+      for(const side of [-1,1]){
+
+        const arrow=mesh(
+          new THREE.ConeGeometry(.16,.52,3),
+          mat(0xffab47,0x873300),
+          side*(w/2-.5),
+          -.05,
+          d/2-.35,
+          group
+        );
+
+        arrow.rotation.z=-side*Math.PI/2;
+      }
     }
 
     return p;
   });
 
   // ========================================
-  // VOLCANIC CLIFFS
+  // RUGGED VOLCANIC MOUNTAIN GEOMETRY
   // ========================================
+
+  const cliffMat=new THREE.MeshStandardMaterial({
+    vertexColors:true,
+    flatShading:true,
+    roughness:1
+  });
+
+  function mountainGeometry(
+    radius,
+    height,
+    segments,
+    isVolcano=false
+  ){
+
+    const levels=isVolcano?
+      [0,.19,.43,.68,.86,1]:
+      [0,.2,.48,.75,1];
+
+    const radii=isVolcano?
+      [1,.89,.65,.43,.24,.15]:
+      [1,.84,.73,.49,.20];
+
+    const verts=[];
+    const cols=[];
+
+    const palette=[
+      0x2f292d,
+      0x44373a,
+      0x55413c,
+      0x29262a,
+      0x5a4540
+    ];
+
+    const rings=levels.map((level,row)=>{
+
+      return Array.from({length:segments},(_,k)=>{
+
+        const a=k/segments*Math.PI*2;
+
+        const rr=
+          radius*radii[row]*
+          (1+random(-.13,.13));
+
+        return V(
+          Math.cos(a)*rr+(isVolcano?0:row*.23),
+          level*height+
+            (row===0?0:random(-.035,.035)*height),
+          Math.sin(a)*rr
+        );
+      });
+    });
+
+    function triangle(a,b,c){
+
+      const color=new THREE.Color(
+        palette[Math.floor(random(0,palette.length))]
+      );
+
+      for(const p of [a,b,c]){
+
+        verts.push(p.x,p.y,p.z);
+
+        cols.push(
+          color.r,
+          color.g,
+          color.b
+        );
+      }
+    }
+
+    for(let j=0;j<rings.length-1;j++){
+
+      for(let k=0;k<segments;k++){
+
+        const next=(k+1)%segments;
+
+        const a=rings[j][k];
+        const b=rings[j+1][k];
+        const c=rings[j+1][next];
+        const d=rings[j][next];
+
+        triangle(a,b,c);
+        triangle(a,c,d);
+      }
+    }
+
+    const geo=new THREE.BufferGeometry();
+
+    geo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(verts,3)
+    );
+
+    geo.setAttribute(
+      'color',
+      new THREE.Float32BufferAttribute(cols,3)
+    );
+
+    geo.computeVertexNormals();
+
+    return {geo,rings};
+  }
+
+  // Irregular volcanic cliffs along both sides.
 
   for(const side of [-1,1]){
 
-    for(let i=0;i<24;i++){
+    for(let j=0;j<19;j++){
 
-      const x=side*random(15,29);
-      const z=11-i*4.6;
-      const height=random(7,19);
-      const r=random(2.2,5.6);
+      const x=side*random(16,29);
+      const z=13-j*5.7;
+
+      const radius=random(4.5,9);
+      const height=random(8,21);
+
+      const shape=mountainGeometry(
+        radius,
+        height,
+        8
+      );
 
       const cliff=mesh(
-        new THREE.CylinderGeometry(
-          r*.65,r,height,6
-        ),
-        mat(i%3===0?0x54413c:0x322a2e),
-        x,height/2-1,z,
+        shape.geo,
+        cliffMat,
+        x,-.4,z,
         scene
       );
 
       cliff.rotation.y=random(0,Math.PI);
     }
+
+    // Scattered lava-rock boulders.
+
+    for(let j=0;j<13;j++){
+
+      const x=side*random(12.8,23);
+
+      const boulder=mesh(
+        rockGeo,
+        mat(j%2?0x423638:0x31292a),
+        x,
+        random(.3,1.4),
+        random(-74,12),
+        scene
+      );
+
+      boulder.scale.set(
+        random(1.2,3),
+        random(1.1,3.5),
+        random(1.3,3.8)
+      );
+
+      boulder.rotation.set(
+        random(0,2),
+        random(0,3),
+        random(0,2)
+      );
+    }
   }
 
   // ========================================
-  // VOLCANO AND GLOWING CRATER
+  // LARGE ACTIVE BACKGROUND VOLCANO
   // ========================================
 
-  const cone=mesh(
-    new THREE.CylinderGeometry(
-      4,22,29,14,1,true
-    ),
-    new THREE.MeshStandardMaterial({
-      color:0x372729,
-      roughness:1,
-      side:THREE.DoubleSide
-    }),
-    0,12,-104,scene
-  );
+  const volcanoX=0;
+  const volcanoZ=-92;
+  const volcanoY=-1;
 
-  cone.rotation.y=.2;
+  const cone=mountainGeometry(
+    28,
+    34,
+    28,
+    true
+  );
 
   mesh(
-    new THREE.CylinderGeometry(3.9,3.9,.3,24),
-    mat(0xff6717,0xff3900),
-    0,26.3,-104,scene
+    cone.geo,
+    cliffMat,
+    volcanoX,
+    volcanoY,
+    volcanoZ,
+    scene
   );
 
-  // Lava flowing down the side of the volcano.
+  // Bright molten crater.
 
-  for(let i=0;i<6;i++){
+  const crater=mesh(
+    new THREE.CylinderGeometry(
+      4.2,3.3,.7,32
+    ),
+    mat(0xff731b,0xff4a00),
+    volcanoX,
+    volcanoY+32.9,
+    volcanoZ,
+    scene
+  );
 
-    const a=i*Math.PI/3;
+  crater.material=crater.material.clone();
 
-    const flow=box(
-      .65,17,.18,
-      0xff4310,
-      Math.cos(a)*12,
-      13,
-      -104+Math.sin(a)*12,
-      scene
+  crater.material.emissiveIntensity=2.4;
+
+  const craterLight=new THREE.PointLight(
+    0xff5614,
+    155,
+    32
+  );
+
+  craterLight.position.set(
+    volcanoX,
+    33,
+    volcanoZ
+  );
+
+  scene.add(craterLight);
+
+  // Lava streams following the volcanic slopes.
+
+  for(const k of [1,6,12,18,23]){
+
+    const points=cone.rings.map(r=>
+      r[k].clone().add(
+        V(
+          volcanoX,
+          volcanoY+.45,
+          volcanoZ
+        )
+      )
     );
 
-    flow.material=mat(0xff5920,0xb92b00);
+    const path=new THREE.CatmullRomCurve3(points);
 
-    flow.rotation.z=-Math.cos(a)*.55;
-
-    flow.rotation.x=Math.sin(a)*.55;
+    mesh(
+      new THREE.TubeGeometry(
+        path,40,.34,7,false
+      ),
+      new THREE.MeshStandardMaterial({
+        color:0xff6b15,
+        emissive:0xff3600,
+        emissiveIntensity:1.8,
+        roughness:.8
+      }),
+      0,0,0,
+      scene
+    );
   }
 
-  // Rising smoke.
+  // ========================================
+  // VOLCANIC SMOKE
+  // ========================================
 
   const smoke=[];
 
   const smokeMat=new THREE.MeshBasicMaterial({
-    color:0x594348,
+    color:0x493b40,
     transparent:true,
-    opacity:.23,
+    opacity:.30,
     depthWrite:false
   });
 
-  for(let i=0;i<12;i++){
+  for(let i=0;i<18;i++){
 
     const puff=mesh(
       sphereGeometry,
       smokeMat,
-      0,28,-104,scene
+      0,34,volcanoZ,
+      scene
     );
 
     smoke.push(puff);
   }
 
-  // Decorative floating embers.
+  // ========================================
+  // FLOATING EMBERS
+  // ========================================
 
-  const n=mobile?80:150;
+  const emberCount=mobile?80:150;
 
-  const emberPositions=new Float32Array(n*3);
+  const emberPositions=new Float32Array(
+    emberCount*3
+  );
 
   const emberSeeds=[];
 
-  for(let i=0;i<n;i++){
+  for(let i=0;i<emberCount;i++){
 
     emberSeeds.push([
       random(-16,16),
@@ -3514,7 +3814,9 @@ function createVolcano(){
 
   emberGeo.setAttribute(
     'position',
-    new THREE.BufferAttribute(emberPositions,3)
+    new THREE.BufferAttribute(
+      emberPositions,3
+    )
   );
 
   const embers=new THREE.Points(
@@ -3533,7 +3835,7 @@ function createVolcano(){
   scene.add(embers);
 
   // ========================================
-  // VOLCANO MIDWAY CHECKPOINT
+  // STATIONARY MIDWAY CHECKPOINT
   // ========================================
 
   const mid=platforms[4];
@@ -3543,7 +3845,10 @@ function createVolcano(){
   const marker=mesh(
     new THREE.TorusGeometry(2.2,.12,10,48),
     mat(0x40ffaf,0x13b967),
-    mid.x,mid.top+.08,mid.z,scene
+    mid.x,
+    mid.top+.08,
+    mid.z,
+    scene
   );
 
   marker.rotation.x=-Math.PI/2;
@@ -3587,17 +3892,45 @@ function createVolcano(){
     label,
     platforms,
     exit,
+    volcanoZ,
 
     checkpoint:0,
     passed:0,
     grounded:0,
 
     horizontalVelocity:V(),
+
     verticalVelocity:0,
 
     coyoteTime:.12,
-    jumpBuffer:0
+
+    jumpBuffer:0,
+
+    courseTime:0
   };
+}
+
+// ========================================
+// SIDE-TO-SIDE PLATFORM MOVEMENT
+// ========================================
+
+function moveVolcanoPlatforms(c,dt){
+
+  c.courseTime+=dt;
+
+  for(const p of c.platforms){
+
+    const oldX=p.x;
+
+    p.x=p.baseX+
+      p.amplitude*Math.sin(
+        c.courseTime*Math.PI*2/p.period+p.phase
+      );
+
+    p.deltaX=p.x-oldX;
+
+    p.group.position.x=p.x;
+  }
 }
 
 // ========================================
@@ -3616,6 +3949,9 @@ function enterVolcano(){
 
   c.checkpoint=0;
   c.passed=0;
+  c.courseTime=0;
+
+  moveVolcanoPlatforms(c,0);
 
   c.marker.material.color.setHex(0x40ffaf);
 
@@ -3646,7 +3982,10 @@ function enterVolcano(){
 
   sound(240,850,.5,'triangle');
 
-  announce('JUMP ACROSS THE LAVA!',2800);
+  announce(
+    'TIME YOUR JUMPS ON THE MOVING ROCKS!',
+    3000
+  );
 }
 
 // ========================================
@@ -3683,7 +4022,9 @@ function volcanoRespawn(showMessage=true){
     'Rock Platforms: '+c.passed+' / 8';
 
   camera.position.copy(
-    player.position.clone().add(V(0,5.7,12))
+    player.position.clone().add(
+      V(0,5.7,12)
+    )
   );
 
   if(showMessage){
@@ -3705,7 +4046,7 @@ function updateVolcano(dt,t){
 
   const c=volcano;
 
-  // Animated lava.
+  // Original animated lava.
 
   c.lavaMat.uniforms.time.value=t;
 
@@ -3713,22 +4054,27 @@ function updateVolcano(dt,t){
 
   c.smoke.forEach((p,i)=>{
 
-    const age=(t*.19+i/12)%1;
+    const age=
+      (t*.14+i/c.smoke.length)%1;
 
     p.position.set(
-      Math.sin(i*2+t*.4)*2+age*7,
-      27+age*20,
-      -104+Math.cos(i)*2
+      Math.sin(i*2+t*.4)*2+age*11,
+      34+age*24,
+      c.volcanoZ+Math.cos(i)*2
     );
 
-    p.scale.setScalar(1.5+age*5);
+    p.scale.setScalar(
+      1.5+age*7
+    );
   });
 
   // Floating embers.
 
-  const pos=c.embers.geometry.attributes.position;
+  const pos=
+    c.embers.geometry.attributes.position;
 
-  c.emberSeeds.forEach(([x,y,z,speed],i)=>{
+  c.emberSeeds.forEach(
+    ([x,y,z,speed],i)=>{
 
     pos.setXYZ(
       i,
@@ -3741,15 +4087,34 @@ function updateVolcano(dt,t){
   pos.needsUpdate=true;
 
   c.label.material.opacity=clamp(
-    (player.position.distanceTo(c.label.position)-2.5)/4,
-    .05,1
+    (
+      player.position.distanceTo(c.label.position)-2.5
+    )/4,
+    .05,
+    1
   );
 
   animatePortal(c.exit,t);
 
   if(!playing)return;
 
-  // Normal walking movement.
+  // ========================================
+  // MOVE PLATFORMS AND CARRY THE PLAYER
+  // ========================================
+
+  moveVolcanoPlatforms(c,dt);
+
+  // Standing characters move with the rock.
+  // Jumping characters move independently.
+
+  if(c.grounded>=0){
+
+    const ground=c.platforms[c.grounded];
+
+    player.position.x+=ground.deltaX;
+  }
+
+  // Normal directional movement.
 
   const move=V(
     (keys.d?1:0)-(keys.a?1:0),
@@ -3766,7 +4131,10 @@ function updateVolcano(dt,t){
     1-Math.exp(-dt*18)
   );
 
-  if(!moving&&c.horizontalVelocity.length()<.08){
+  if(
+    !moving&&
+    c.horizontalVelocity.length()<.08
+  ){
 
     c.horizontalVelocity.set(0,0,0);
   }
@@ -3779,7 +4147,9 @@ function updateVolcano(dt,t){
 
   }else{
 
-    c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+    c.coyoteTime=Math.max(
+      0,c.coyoteTime-dt
+    );
   }
 
   if(
@@ -3798,23 +4168,28 @@ function updateVolcano(dt,t){
     sound(190,460,.18,'triangle');
   }
 
-  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  c.jumpBuffer=Math.max(
+    0,c.jumpBuffer-dt
+  );
 
   const oldFeet=player.position.y-1.25;
 
-  // Normal gravity.
+  // Gravity.
 
   c.verticalVelocity-=17*dt;
 
   player.position.addScaledVector(
-    c.horizontalVelocity,dt
+    c.horizontalVelocity,
+    dt
   );
 
   player.position.y+=c.verticalVelocity*dt;
 
   c.grounded=-1;
 
-  // Rock platform collision detection.
+  // ========================================
+  // MOVING PLATFORM COLLISION DETECTION
+  // ========================================
 
   if(c.verticalVelocity<=0){
 
@@ -3861,7 +4236,7 @@ function updateVolcano(dt,t){
           'Rock Platforms: '+c.passed+' / 8';
       }
 
-      // Save the midway checkpoint.
+      // Save the stationary midway checkpoint.
 
       if(
         landing.index===4&&
@@ -3883,7 +4258,7 @@ function updateVolcano(dt,t){
         sound(450,1300,.45);
       }
 
-      // Allow a buffered jump on landing.
+      // Allow buffered jumps immediately on landing.
 
       if(c.jumpBuffer>0){
 
@@ -3900,7 +4275,7 @@ function updateVolcano(dt,t){
     }
   }
 
-  // Touching lava immediately causes a respawn.
+  // Touching lava causes a respawn.
 
   if(player.position.y-1.25<=.2){
 
@@ -3909,9 +4284,13 @@ function updateVolcano(dt,t){
     return;
   }
 
-  // Running and jumping animations.
+  // Running and jumping animation.
 
-  faceDirection(c.horizontalVelocity,dt,12);
+  faceDirection(
+    c.horizontalVelocity,
+    dt,
+    12
+  );
 
   const airborne=c.grounded<0;
 
