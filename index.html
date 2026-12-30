@@ -32,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.4</div>
+  <div id="version">Version 1.5</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.4</small>
+  <small>Version 1.5</small>
 </div>
 
 <script type="module">
@@ -1726,6 +1726,7 @@ function clearKeys(){
   if(space)space.jumpBuffer=0;
   if(volcano)volcano.jumpBuffer=0;
   if(haunted)haunted.jumpBuffer=0;
+  if(frozen)frozen.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2047,6 +2048,9 @@ function pressKey(key){
     }
     if(world==='haunted'&&haunted){
       haunted.jumpBuffer=.16;
+    }
+    if(world==='frozen'&&frozen){
+      frozen.jumpBuffer=.17;
     }
   }
 
@@ -4525,18 +4529,602 @@ function updateHaunted(dt,t){
     l.arm.rotation.z=l.side*.10;l.leg.rotation.z=0;
   }
   if(c.grounded===12&&player.position.distanceTo(c.exit.group.position)<2.65){
-    playing=false;
-    announce('HAUNTED HOLLOW COMPLETE!',2400);
-    sound(360,1200,.40,'triangle');
+    enterFrozen();return;
+  }
+  followCamera(dt,V(0,5.7,12),4);
+}
+
+// ========================================
+// WORLD 7: FROZEN FRONTIER — DOWNHILL SKI RUN
+// ========================================
+
+let frozen=null;
+
+function frozenHeight(z){
+  // The lake is almost flat; the mountain approaches and exit descend.
+  if(z>=-16)return 12+(z-6)*.14;
+  if(z>=-54)return 8.92+(z+16)*.035;
+  return 7.59+(z+54)*.115;
+}
+
+function createFrozen(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x9fcde0);
+  scene.fog=new THREE.FogExp2(0xc2deea,.0085);
+  scene.add(new THREE.HemisphereLight(0xe7f9ff,0x8ba2ba,2.10));
+  const sun=new THREE.DirectionalLight(0xfff0cf,2.35);sun.position.set(-40,65,25);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0xa4d8ff,.75);fill.position.set(45,20,-90);scene.add(fill);
+  let seed=700524;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd(),tau=Math.PI*2;
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.87,...opts});
+  const unitBox=new THREE.BoxGeometry(1,1,1),rockGeo=new THREE.IcosahedronGeometry(1,1);
+  const ballGeo=new THREE.SphereGeometry(1,mobile?16:24,mobile?12:18);
+  const coneGeo=new THREE.ConeGeometry(1,1,12);
+  function boxM(parent,material,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(unitBox,material,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,material,x,y,z,a,b,c,ry=0){
+    const o=mesh(ballGeo,material,x,y,z,parent);o.scale.set(a,b,c);o.rotation.y=ry;return o;
+  }
+  function rock(parent,material,x,y,z,a,b,c){
+    const o=mesh(rockGeo,material,x,y,z,parent);o.scale.set(a,b,c);o.rotation.y=r(-Math.PI,Math.PI);return o;
+  }
+  function texture(kind){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d'),data=ctx.createImageData(256,256);
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const n=(rnd()-.5)*15;
+      const wave=Math.sin(x*.041+Math.sin(y*.061)*2)*7+Math.sin(y*.088+x*.04)*6;
+      let rgb;
+      if(kind==='snow')rgb=[224+n+wave*.35,237+n+wave*.35,245+n+wave*.35];
+      else if(kind==='stone')rgb=[122+n+wave,144+n+wave,159+n+wave];
+      else if(kind==='thin')rgb=[90+wave+n*.5,156+wave+n*.5,193+wave+n*.5];
+      else rgb=[162+wave+n*.5,213+wave+n*.5,233+wave+n*.5];
+      const k=(y*256+x)*4;data.data[k]=rgb[0];data.data[k+1]=rgb[1];data.data[k+2]=rgb[2];data.data[k+3]=255;
+    }
+    ctx.putImageData(data,0,0);
+    if(kind==='ice'||kind==='thin'){
+      for(let j=0;j<22;j++){
+        let x=r(0,256),y=r(0,256);
+        ctx.beginPath();ctx.moveTo(x,y);
+        for(let k=0;k<5;k++){x+=r(-25,25);y+=r(5,31);ctx.lineTo(x,y);}
+        ctx.strokeStyle=kind==='thin'?'rgba(26,85,121,.45)':'rgba(227,251,255,.38)';
+        ctx.lineWidth=r(.35,1.35);ctx.stroke();
+      }
+      for(let j=0;j<30;j++){
+        const x=r(0,256),y=r(0,256);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+r(4,17),y-r(3,11));
+        ctx.strokeStyle='rgba(255,255,255,.32)';ctx.lineWidth=.5;ctx.stroke();
+      }
+    }
+    const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+  const snowTex=texture('snow'),iceTex=texture('ice'),thinTex=texture('thin'),stoneTex=texture('stone');
+  const snow=M(0xe3eff6,{map:snowTex,roughness:.94});
+  const ice=M(0x9cdbed,{map:iceTex,roughness:.26,metalness:.13});
+  const thin=M(0x8dc8ed,{map:thinTex,roughness:.25,metalness:.12});
+  const iceEdge=M(0x5799c1,{map:iceTex,roughness:.48});
+  const deepIce=M(0x477fa6,{map:iceTex,roughness:.65});
+  const stone=M(0x8399b0,{map:stoneTex});
+  const wood=M(0x654f43),evergreen=M(0x295751),branchGreen=M(0x3f746d);
+  const red=M(0xdc5141,{roughness:.58}),yellow=M(0xffc84c,{emissive:0xa26813,emissiveIntensity:.26});
+  const blue=M(0x2f7eaa,{emissive:0x145b7a,emissiveIntensity:.24});
+  const metal=M(0x5a7187,{metalness:.52,roughness:.42});
+  const whiteGlow=new THREE.MeshBasicMaterial({color:0xe0faff});
+  const warningMat=new THREE.MeshBasicMaterial({color:0xffa72c,transparent:true,opacity:.65,depthWrite:false,side:THREE.DoubleSide});
+
+  // Alpine mountains. Irregular ring meshes use real vertex colors for
+  // snowcaps, shaded rock faces and shaded valleys.
+  function mountainGeo(){
+    const n=15,levels=7,P=[],C=[],I=[],slant=r(-.28,.28);
+    const rough=Array.from({length:n},()=>r(.80,1.20));
+    const tones=[new THREE.Color(0x839cad),new THREE.Color(0xaebfcf),new THREE.Color(0xe4edf4)];
+    for(let j=0;j<=levels;j++){
+      const f=j/levels,rad=Math.pow(1-f,.87);
+      for(let k=0;k<=n;k++){
+        const a=k/n*tau,seedIndex=k%n,noise=rough[seedIndex];
+        const ridge=rad*noise*(.98+.06*Math.sin(a*3+j*.8));
+        P.push(Math.cos(a)*ridge+slant*f,f+Math.sin(a*4)*.025*Math.sin(f*Math.PI),Math.sin(a)*ridge);
+        const c=tones[f<.34?0:f<.62?1:2].clone().multiplyScalar(.88+.16*Math.sin(a+1.4)+r(0,.07));
+        C.push(c.r,c.g,c.b);
+        if(j<levels&&k<n){const q=j*(n+1)+k;I.push(q,q+1,q+n+1,q+1,q+n+2,q+n+1);}
+      }
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();
+    return g;
+  }
+  const peakMat=M(0xffffff,{vertexColors:true,side:THREE.DoubleSide});
+  for(const s of [-1,1]){
+    for(let i=0;i<13;i++){
+      const z=25-i*16,x=s*r(33,66),peak=mesh(mountainGeo(),peakMat,x,frozenHeight(z)-9,z,scene);
+      peak.scale.set(r(15,32),r(23,51),r(16,35));peak.rotation.y=r(-.4,.4);
+    }
+    for(let i=0;i<30;i++){
+      const z=r(-162,24),x=s*r(15,34),h=frozenHeight(z)-5.5;
+      rock(scene,stone,x,h,z,r(5,12),r(4,8),r(5,12));
+      rock(scene,snow,x,h+2.35,z,r(5,11),r(2.9,5.2),r(5,10));
+    }
+  }
+  // Glacier valley floor, visible through real crevasses in the piste.
+  const valleyG=new THREE.PlaneGeometry(170,224,1,48);valleyG.rotateX(-Math.PI/2);valleyG.translate(0,0,-63);
+  {
+    const pos=valleyG.attributes.position;
+    for(let i=0;i<pos.count;i++)pos.setY(i,frozenHeight(pos.getZ(i))-9.2);
+    valleyG.computeVertexNormals();
+  }
+  mesh(valleyG,M(0x9db8cc,{map:snowTex}),0,0,0,scene);
+  // A glassy blue lake surface below the fractured ice route. Crevasses
+  // remain visually unmistakable: dark open water with bright jagged edges.
+  const lakeMat=new THREE.ShaderMaterial({
+    uniforms:{time:{value:0}},
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`
+      precision mediump float;varying vec2 vUv;uniform float time;
+      void main(){
+        vec2 q=vUv*vec2(18.,23.);float a=sin(q.x+sin(q.y*.7+time*.45)*1.8);
+        float b=sin(q.y*1.2+q.x*.35-time*.27);
+        float gl=smoothstep(1.35,1.9,a+b);
+        vec3 c=mix(vec3(.035,.145,.24),vec3(.12,.34,.45),gl*.65);
+        gl_FragColor=vec4(c,1.);
+      }`
+  });
+  const lakeG=new THREE.PlaneGeometry(48,44,1,15);lakeG.rotateX(-Math.PI/2);lakeG.translate(0,0,-34);
+  {
+    const p=lakeG.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,frozenHeight(p.getZ(i))-2.7);lakeG.computeVertexNormals();
+  }
+  mesh(lakeG,lakeMat,0,0,0,scene);
+  // Trees, snow-covered spruce boughs, and glacial crystals are batched
+  // in a few instance draws to preserve mobile performance.
+  const instances=[];
+  function batch(geo,mat){const list=[];instances.push({geo,mat,list});return list;}
+  const treeTrunks=batch(new THREE.CylinderGeometry(.4,1,1,7),wood);
+  const pineLayers=batch(coneGeo,evergreen),pineSnow=batch(coneGeo,snow);
+  const crystalList=batch(new THREE.ConeGeometry(1,1,5),iceEdge);
+  function record(list,x,y,z,sx,sy,sz,ry=0,rz=0){list.push({x,y,z,sx,sy,sz,ry,rz});}
+  for(const s of [-1,1]){
+    for(let i=0;i<(mobile?29:45);i++){
+      const z=r(-159,23),x=s*r(13.4,29.5);
+      if(z<-65&&z>-100&&Math.abs(x)<18)continue;
+      const ground=frozenHeight(z)-3.55,h=r(4.8,10.8);
+      record(treeTrunks,x,ground+h*.39,z,.28,h*.78,.28);
+      for(let j=0;j<4;j++){
+        const w=h*(.30-.052*j),hh=h*(.43-.045*j),y=ground+h*(.29+.176*j);
+        record(pineLayers,x,y,z,w,hh,w,r(0,tau));
+        record(pineSnow,x,y+hh*.13,z,w*.87,hh*.79,w*.87,r(0,tau));
+      }
+    }
+    for(let i=0;i<24;i++){
+      const z=r(-149,6),x=s*r(11.8,21),y=frozenHeight(z)-2.25,h=r(2,7);
+      record(crystalList,x,y+h*.42,z,r(.55,1.8),h,r(.55,1.8),r(0,tau),s*r(.1,.38));
+    }
+  }
+  const dummy=new THREE.Object3D();
+  for(const {geo,mat,list} of instances){
+    const inst=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((p,i)=>{
+      dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);dummy.rotation.set(0,p.ry,p.rz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);
+    });inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
+  }
+
+  // The actual ski piste is a set of connected sloped surfaces, except
+  // for the two marked lake crevasses that must be jumped.
+  const specs=[
+    {a:14,b:-12,w:16,type:'snow'},
+    {a:-12,b:-20,w:15,type:'ice'},
+    {a:-20,b:-27,w:14,type:'thin'},
+    {a:-31.6,b:-38.5,w:14,type:'ice'},
+    {a:-38.5,b:-45.2,w:14,type:'thin'},
+    {a:-49.8,b:-54,w:16,type:'ice'},
+    {a:-54,b:-67,w:18,type:'snow',checkpoint:true},
+    {a:-67,b:-76,w:14,type:'ice'},
+    {a:-76,b:-87,w:14,type:'ice'},
+    {a:-87,b:-99,w:14,type:'ice'},
+    {a:-99,b:-114,w:17,type:'snow'},
+    {a:-114,b:-128,w:17,type:'ice'},
+    {a:-128,b:-145,w:18,type:'snow'},
+    {a:-145,b:-154,w:20,type:'snow'}
+  ];
+  const segments=[],cracks=[];
+  function ribbonGeometry(a,b,w,yOffset=0){
+    const len=a-b,n=Math.max(1,Math.ceil(len/2)),P=[],UV=[],I=[];
+    for(let i=0;i<=n;i++){
+      const z=lerp(a,b,i/n),y=frozenHeight(z)+yOffset;
+      P.push(-w/2,y,z,w/2,y,z);UV.push(0,i/n*len/8,1,i/n*len/8);
+      if(i<n){const q=i*2;I.push(q,q+1,q+2,q+1,q+3,q+2);}
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();return g;
+  }
+  function sideGeometry(a,b,x){
+    const ya=frozenHeight(a),yb=frozenHeight(b),P=[x,ya,a,x,yb,b,x,yb-2.22,b,x,ya-2.22,a];
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();return g;
+  }
+  const edgeSide=iceEdge.clone();edgeSide.side=THREE.DoubleSide;
+  for(const [i,p] of specs.entries()){
+    const g=groupAt(scene,0,0,0);
+    const surfaceMat=p.type==='thin'?thin.clone():p.type==='ice'?ice:snow;
+    mesh(ribbonGeometry(p.a,p.b,p.w),surfaceMat,0,0,0,g);
+    for(const s of [-1,1])mesh(sideGeometry(p.a,p.b,s*p.w/2),edgeSide,0,0,0,g);
+    for(const z of [p.a,p.b]){
+      boxM(g,p.type==='snow'?snow:iceEdge,0,frozenHeight(z)-1.12,z,p.w,2.22,.10);
+    }
+    const segment={...p,i,group:g,surfaceMat,solid:true,phase:'ready',age:0,fragments:[]};
+    if(p.type==='thin'){
+      const crackMat=new THREE.MeshBasicMaterial({color:0x25617c});
+      // Jagged dark cracks across the fragile ice; the cracks intensify
+      // when the skier's weight triggers the slab.
+      for(let j=0;j<7;j++){
+        const x=-p.w*.43+j*p.w*.14,z0=p.a-r(.6,1.6);
+        const points=[V(x,frozenHeight(z0)+.025,z0)];
+        let zz=z0,xx=x;
+        for(let k=0;k<4;k++){
+          zz=Math.max(p.b+.18,zz-r(.75,1.5));xx=clamp(xx+r(-.85,.85),-p.w/2+.05,p.w/2-.05);
+          points.push(V(xx,frozenHeight(zz)+.026,zz));
+        }
+        mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.032,5,false),crackMat,0,0,0,g);
+      }
+      for(let j=0;j<12;j++){
+        const x=r(-p.w*.42,p.w*.42),z=r(p.b+.25,p.a-.25),fragment=rock(scene,iceEdge,x,frozenHeight(z)-.25,z,r(.3,.85),r(.13,.32),r(.35,.9));
+        fragment.visible=false;segment.fragments.push({mesh:fragment,x,y:frozenHeight(z)-.25,z,spin:r(-4,4)});
+      }
+      cracks.push(segment);
+    }
+    segments.push(segment);
+  }
+  // Bright route-edge poles are easy to see against white snow.
+  function flag(x,z,material=red){
+    const y=frozenHeight(z);
+    boxM(scene,metal,x,y+1.03,z,.08,2.05,.08);
+    boxM(scene,material,x+(x>0?-.29:.29),y+1.69,z,.58,.42,.075);
+  }
+  for(let z=10;z>=-150;z-=7){
+    if((z<-27&&z>-31.6)||(z<-45.2&&z>-49.8))continue;
+    const p=segments.find(p=>z<=p.a&&z>=p.b);
+    if(p)for(const s of [-1,1])flag(s*(p.w/2-.22),z,p.type==='thin'?yellow:blue);
+  }
+  function stripe(z,w,color){
+    const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.90});
+    const g=mesh(ribbonGeometry(z+.17,z-.17,w,.041),material,0,0,0,scene);return g;
+  }
+  // Wide yellow warning stripes and labels precede the open cracks.
+  for(const [z,w] of [[-27,14],[-45.2,14]]){
+    stripe(z+.35,w,0xffc241);stripe(z+1.05,w,0xffc241);
+    makeLabel('JUMP!',scene,0,frozenHeight(z)+3.5,z+.2,'#ffcc55');
+    for(const s of [-1,1])flag(s*(w/2-.45),z+.7,yellow);
+  }
+  const checkpointZ=-60;
+  stripe(-58,17,0x41d5a8);stripe(-61.4,17,0x41d5a8);
+  makeLabel('CHECKPOINT',scene,0,frozenHeight(checkpointZ)+4.3,checkpointZ,'#66ffd0');
+  // Decorative alpine shelter at the checkpoint, outside the skiing lane.
+  const cabin=groupAt(scene,13.7,frozenHeight(-61)-.35,-61);
+  boxM(cabin,wood,0,1.65,0,5,3.3,4.6);
+  boxM(cabin,snow,0,3.35,0,5.5,.40,5.1);
+  const roof=mesh(new THREE.ConeGeometry(4.0,2.65,4),snow,0,4.7,0,cabin);roof.rotation.y=Math.PI/4;
+  boxM(cabin,M(0xb39468),-.8,1.25,2.34,.84,2.5,.11);
+  boxM(cabin,M(0xffcf7e,{emissive:0xff992c,emissiveIntensity:.75}),1.05,1.93,2.34,1,.95,.12);
+  boxM(cabin,stone,1.7,5.2,-.8,.68,2,.68);
+
+  // Snowy slalom obstacles at the beginning and after the cave.
+  const slalom=[];
+  for(const [x,z,radius] of [[0,-5.2,1.25],[-4,-13,1.1],[4.2,-35,1.0],[-4.4,-108,1.12],[3.5,-136,1.16]]){
+    const y=frozenHeight(z),g=groupAt(scene,x,y,z);
+    rock(g,stone,0,.47,0,radius,.78,radius*.86);
+    rock(g,snow,0,.92,0,radius*.86,.48,radius*.77);
+    slalom.push({x,z,y,radius,height:1.40});
+  }
+  // Sculpted glacier cave with pillars, blue faceted walls and overhead
+  // ice formations. A clear opening leaves room for the follow camera.
+  for(let z=-69;z>=-96;z-=5.3){
+    const base=frozenHeight(z);
+    for(const s of [-1,1]){
+      rock(scene,deepIce,s*10.8,base+4.5,z,4.15,7.5,4.7);
+      rock(scene,iceEdge,s*11.7,base+8.0,z+1,4.7,5.8,4.6);
+      rock(scene,snow,s*13.5,base+12.7,z+1,5.4,3.1,5.5);
+      const cone=mesh(coneGeo,iceEdge,s*8.5,base+7.2,z,scene);cone.scale.set(.65,5.3,.64);cone.rotation.z=Math.PI+s*.12;
+    }
+    rock(scene,deepIce,0,base+14.3,z,11.6,2.5,4.3);
+    rock(scene,snow,0,base+16.1,z,11.6,1.8,4.6);
+  }
+  for(const z of [-73,-88]){
+    const light=new THREE.PointLight(0x69bfff,55,23,2);light.position.set(0,frozenHeight(z)+6,z);scene.add(light);
+  }
+  makeLabel('GLACIER CAVE',scene,0,frozenHeight(-68)+6.4,-68,'#defaff');
+  const icicles=[];
+  const warningGeo=new THREE.RingGeometry(.85,1.38,28);
+  const icicleMat=M(0xbdeeff,{roughness:.23,metalness:.18});
+  for(const [row,z] of [-74,-83,-92].entries()){
+    for(const x of (row===1?[-4,0]:[0,4.1])){
+      const ground=frozenHeight(z);
+      const group=groupAt(scene,x,ground+8.7,z);
+      // Pointed tip faces down; a white facet catches the light.
+      const cone=mesh(coneGeo,icicleMat,0,0,0,group);cone.scale.set(.62,3.4,.62);cone.rotation.z=Math.PI;
+      const gleam=mesh(coneGeo,whiteGlow,-.18,.15,.23,group);gleam.scale.set(.09,2.4,.055);gleam.rotation.z=Math.PI;
+      const warn=mesh(warningGeo,warningMat.clone(),x,ground+.075,z,scene);warn.rotation.x=-Math.PI/2;warn.visible=false;
+      const debris=[];
+      for(let k=0;k<5;k++){
+        const o=rock(scene,iceEdge,x,ground+.2,z,.24,.30,.20);o.visible=false;debris.push(o);
+      }
+      icicles.push({x,z,ground,group,warn,debris,phase:'idle',age:0,fallSpeed:0});
+    }
+  }
+  // Rolling snowballs cross the piste from alternating sides. The
+  // warning stripe and starting ball indicate the direction of travel.
+  const snowballs=[];
+  const snowballGeo=new THREE.IcosahedronGeometry(1,3);
+  {
+    const p=snowballGeo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),f=1+.035*Math.sin(x*12+y*8)*Math.sin(z*11-y*7);
+      p.setXYZ(i,x*f,y*f,z*f);
+    }
+    snowballGeo.computeVertexNormals();
+  }
+  for(const [i,z] of [-104.5,-118.5,-131.5].entries()){
+    const segment=segments.find(p=>z<p.a&&z>p.b),side=i%2===0?1:-1,R=1.28,ground=frozenHeight(z);
+    const g=groupAt(scene,side*(segment.w/2+.9),ground+R,z);
+    const obj=mesh(snowballGeo,snow,0,0,0,g);obj.scale.setScalar(R);
+    // Snowball has small packed ridges that make the rotation readable.
+    for(let j=0;j<7;j++){
+      const a=j*tau/7;ell(g,snow,Math.cos(a)*R*.86,Math.sin(a)*R*.86,(j%2?.44:-.44),.46,.43,.39);
+    }
+    g.visible=false;
+    const lane=mesh(ribbonGeometry(z+1.50,z-1.50,segment.w,.045),warningMat.clone(),0,0,0,scene);lane.visible=false;
+    // Frost-covered avalanche chute on the spawning bank.
+    rock(scene,snow,side*(segment.w/2+4.7),ground-1.4,z,4.6,3.5,3.8);
+    snowballs.push({z,ground,side,R,span:segment.w/2+1.1,group:g,lane,phase:'idle',age:0,travel:0});
+  }
+  makeLabel('AVALANCHE CROSSING',scene,0,frozenHeight(-100)+4.8,-100,'#ffffff');
+  // Finish gate spans the whole track, so it is easy to ski through.
+  const finishZ=-145,fy=frozenHeight(finishZ);
+  for(const s of [-1,1]){
+    boxM(scene,red,s*8.2,fy+3.0,finishZ,.37,6,.40);
+    boxM(scene,whiteGlow,s*8.2,fy+5.1,finishZ,.42,.75,.47);
+  }
+  boxM(scene,red,0,fy+6,finishZ,16.7,.53,.43);
+  stripe(finishZ,17,0x56e4c9);
+  makeLabel('FINISH',scene,0,fy+5.1,finishZ,'#fff5cc');
+  const exit=makePortal(scene,0,fy+2.1,finishZ-3.2,2.15);
+  exit.ring.material.color.setHex(0xc3f8ff);exit.ring.material.emissive.setHex(0x55bfe7);
+
+  // The skeleton keeps his original look but wears two bright skis, with
+  // bindings and gently curled tips, for this world only.
+  const skiRig=groupAt(scene,0,0,0);
+  const skiMat=M(0xed553b,{roughness:.31,metalness:.21});
+  const skiStripe=M(0xffd466,{roughness:.37,metalness:.1});
+  for(const s of [-1,1]){
+    const x=s*.26;
+    boxM(skiRig,skiMat,x,-1.23,-.23,.30,.10,2.75);
+    boxM(skiRig,skiMat,x,-1.15,-1.70,.30,.10,.33,.41);
+    boxM(skiRig,skiStripe,x,-1.16,-.30,.09,.032,2.32);
+    boxM(skiRig,metal,x,-1.12,-.20,.28,.18,.43);
+    // Pole extends backward from the bent arm and is kept attached to the rig.
+    const a=V(s*.71,.12,-.55),b=V(s*.87,-1.15,1.15);
+    const pole=cylinderBetween(a,b,.025,.021,0x637f93,skiRig);
+    ell(skiRig,red,b.x,b.y+.12,b.z,.13,.025,.13);
+  }
+  const snowCount=mobile?150:285,snowPos=new Float32Array(snowCount*3),snowSeeds=[];
+  for(let i=0;i<snowCount;i++)snowSeeds.push([r(-24,24),r(-175,28),r(0,25),r(.5,2.5)]);
+  const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
+  const snowfall=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xffffff,size:.105,transparent:true,opacity:.80,depthWrite:false}));
+  snowfall.frustumCulled=false;scene.add(snowfall);
+  const sprayCount=mobile?32:64,spraySeeds=[],sprayGeo=new THREE.BufferGeometry(),sprayPos=new Float32Array(sprayCount*3);
+  for(let i=0;i<sprayCount;i++)spraySeeds.push([r(-1,1),rnd(),r(-.25,.25)]);
+  sprayGeo.setAttribute('position',new THREE.BufferAttribute(sprayPos,3));
+  const spray=new THREE.Points(sprayGeo,new THREE.PointsMaterial({color:0xf5fdff,size:.10,transparent:true,opacity:.80,depthWrite:false}));
+  spray.frustumCulled=false;scene.add(spray);
+  return {scene,segments,cracks,slalom,icicles,snowballs,skiRig,snowfall,snowSeeds,spray,spraySeeds,lakeMat,exit,
+    checkpoint:false,started:false,grounded:true,sideVelocity:0,speed:0,verticalVelocity:0,
+    coyoteTime:.13,jumpBuffer:0,courseTime:0,invulnerable:0,lastSurface:'snow'};
+}
+
+function frozenSurface(c,x,z){
+  return c.segments.find(p=>p.solid&&z<=p.a+.015&&z>=p.b-.015&&Math.abs(x)<=p.w/2);
+}
+
+function frozenResetCrack(p){
+  p.solid=true;p.phase='ready';p.age=0;p.group.visible=true;p.group.position.y=0;
+  p.surfaceMat.color.setHex(0x8dc8ed);p.surfaceMat.emissive.setHex(0);p.surfaceMat.emissiveIntensity=1;
+  p.fragments.forEach(f=>{f.mesh.visible=false;f.mesh.position.set(f.x,f.y,f.z);});
+}
+
+function frozenResetHazards(c){
+  c.cracks.forEach(frozenResetCrack);
+  for(const h of c.icicles){
+    h.phase='idle';h.age=0;h.fallSpeed=0;h.group.visible=true;h.group.position.set(h.x,h.ground+8.7,h.z);h.warn.visible=false;
+    h.debris.forEach(m=>m.visible=false);
+  }
+  for(const b of c.snowballs){
+    b.phase='idle';b.age=0;b.travel=0;b.group.visible=false;b.lane.visible=false;
+    b.group.position.set(b.side*b.span,b.ground+b.R,b.z);b.group.rotation.set(0,0,0);
+  }
+}
+
+function frozenRespawn(reason=''){
+  const c=frozen,z=c.checkpoint?-58.5:6;
+  resetMotion();
+  frozenResetHazards(c);
+  player.position.set(0,frozenHeight(z)+1.25,z);
+  c.speed=0;c.sideVelocity=0;c.verticalVelocity=0;c.started=false;c.grounded=true;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=.95;c.lastSurface='snow';
+  c.skiRig.position.copy(player.position);c.skiRig.rotation.set(0,0,0);
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Alpine Lodge':'Checkpoint: Mountain Start';
+  $('score').textContent='Ski run: '+Math.round(clamp((6-z)/151,0,1)*100)+'%';
+  camera.position.copy(player.position.clone().add(V(0,6.8,13)));
+  if(reason){sound(200,85,.32,'triangle');announce(reason+' W to start skiing again!',2300);}
+}
+
+function enterFrozen(){
+  if(!frozen)frozen=createFrozen();
+  const c=frozen;world='frozen';playing=true;c.checkpoint=false;c.courseTime=0;
+  c.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Frozen Frontier';$('upButton').textContent='JUMP';$('downButton').style.display='none';
+  frozenRespawn();sound(260,670,.4,'triangle');
+  announce('SKI DOWNHILL! W accelerate • S brake • A/D steer • Space jump',5500);
+}
+
+function updateFrozen(dt,t){
+  const c=frozen,p=player.position;
+  c.lakeMat.uniforms.time.value=t;animatePortal(c.exit,t);
+  const snowP=c.snowfall.geometry.attributes.position;
+  c.snowSeeds.forEach(([x,z,y,s],i)=>{
+    const h=frozenHeight(z)-1+((y-t*s)%25+25)%25;
+    snowP.setXYZ(i,x+Math.sin(t*.36+i)*1.35,h,z+Math.cos(t*.27+i)*.4);
+  });snowP.needsUpdate=true;
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+
+  // Slabs break if the skier stops on them, rather than forcing a
+  // platform-jump rhythm throughout the entire level.
+  for(const q of c.cracks){
+    if(q.phase==='ready')continue;
+    q.age+=dt;
+    if(q.phase==='warning'){
+      q.surfaceMat.emissive.setHex(0x2c83bd);q.surfaceMat.emissiveIntensity=.30+.45*Math.abs(Math.sin(q.age*19));
+      if(q.age>=1.12){
+        q.phase='broken';q.age=0;q.solid=false;q.group.visible=false;
+      }
+    }else if(q.phase==='broken'){
+      q.fragments.forEach((f,i)=>{
+        f.mesh.visible=q.age<.72;f.mesh.position.set(f.x+Math.sin(i*3)*q.age,f.y-q.age*q.age*10,f.z+Math.cos(i*2)*q.age);
+        f.mesh.rotation.y=f.spin*q.age;f.mesh.rotation.z=f.spin*.44*q.age;
+      });
+      if(q.age>=3.0)frozenResetCrack(q);
+    }
+  }
+
+  // Ski movement: W starts/accelerates, S brakes all the way to a stop,
+  // and lateral drift varies between snow and ice. Space remains a
+  // responsive single-press jump.
+  const oldX=p.x,oldZ=p.z,oldY=p.y;
+  const surface=c.grounded?frozenSurface(c,p.x,p.z):null;
+  if(c.grounded&&!surface)c.grounded=false;
+  const onIce=(surface?surface.type:c.lastSurface)!=='snow';
+  if(keys.w&&!keys.s)c.started=true;
+  let targetSpeed=0;
+  if(c.started&&!keys.s)targetSpeed=keys.w?(onIce?14.3:11.8):(onIce?10.2:8.6);
+  const speedResponse=keys.s?7.8:(onIce?2.4:4.7);
+  c.speed=lerp(c.speed,targetSpeed,1-Math.exp(-dt*speedResponse));
+  if(keys.s&&c.speed<.18){c.speed=0;c.started=false;}
+  if(!c.started&&c.speed<.05)c.speed=0;
+  const steer=(keys.d?1:0)-(keys.a?1:0),steerTarget=steer*(c.speed>.18?7.2:3.2);
+  const response=c.grounded?(onIce?(steer?5.4:1.9):13):9.8;
+  c.sideVelocity=lerp(c.sideVelocity,steerTarget,1-Math.exp(-dt*response));
+  if(!steer&&Math.abs(c.sideVelocity)<.04)c.sideVelocity=0;
+  if(c.grounded)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded||c.coyoteTime>0)){
+    c.verticalVelocity=10.5;c.grounded=false;c.coyoteTime=0;c.jumpBuffer=0;sound(230,490,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  p.x+=c.sideVelocity*dt;p.z-=c.speed*dt;
+  const here=frozenSurface(c,p.x,p.z),floor=frozenHeight(p.z);
+  if(c.grounded&&here){
+    p.y=floor+1.25;c.verticalVelocity=0;c.lastSurface=here.type;
+  }else{
+    if(c.grounded)c.grounded=false;
+    c.verticalVelocity-=17.4*dt;p.y+=c.verticalVelocity*dt;
+    const oldFeet=oldY-1.25-frozenHeight(oldZ),newFeet=p.y-1.25-floor;
+    if(here&&c.verticalVelocity<=0&&oldFeet>=-.09&&newFeet<=0){
+      p.y=floor+1.25;c.grounded=true;c.verticalVelocity=0;c.coyoteTime=.13;c.lastSurface=here.type;
+      if(c.jumpBuffer>0){c.verticalVelocity=10.5;c.grounded=false;c.coyoteTime=0;c.jumpBuffer=0;}
+    }
+  }
+  if(c.grounded&&here){
+    if(here.type==='thin'&&here.phase==='ready'){here.phase='warning';here.age=0;sound(175,100,.17,'triangle');}
+    if(here.checkpoint&&!c.checkpoint){
+      c.checkpoint=true;$('checkpoint').textContent='Checkpoint: Alpine Lodge';
+      announce('ALPINE CHECKPOINT SAVED!',2000);sound(440,1200,.4);
+    }
+  }
+
+  // Proximity-triggered falling icicles. Flashing rings show exactly
+  // where each falling icicle can strike the skier.
+  for(const h of c.icicles){
+    h.age+=dt;
+    if(h.phase==='idle'&&p.z-h.z<=14&&p.z-h.z>=-2){
+      h.phase='warning';h.age=0;h.warn.visible=true;
+    }else if(h.phase==='warning'){
+      h.warn.material.opacity=.45+.45*Math.abs(Math.sin(h.age*13));
+      if(h.age>=.70){h.phase='falling';h.age=0;h.fallSpeed=6.5;}
+    }else if(h.phase==='falling'){
+      h.fallSpeed+=23*dt;h.group.position.y-=h.fallSpeed*dt;
+      if(c.invulnerable<=0&&Math.hypot(p.x-h.x,p.z-h.z)<1.23&&Math.abs(p.y-h.group.position.y)<2.25){
+        frozenRespawn('Watch out for falling icicles!');return;
+      }
+      if(h.group.position.y<=h.ground+1.65){
+        h.phase='impact';h.age=0;h.group.visible=false;
+        h.debris.forEach((m,i)=>{m.visible=true;m.position.set(h.x+Math.cos(i*1.7)*.28,h.ground+.23,h.z+Math.sin(i*1.7)*.28);});
+        if(c.invulnerable<=0&&Math.hypot(p.x-h.x,p.z-h.z)<1.48&&p.y<h.ground+2.85){frozenRespawn('An icicle shattered beside you!');return;}
+      }
+    }else if(h.phase==='impact'){
+      h.debris.forEach((m,i)=>{m.position.set(h.x+Math.cos(i*1.7)*h.age*2.5,h.ground+.2+Math.max(0,Math.sin(h.age*5)*.48),h.z+Math.sin(i*1.7)*h.age*2.5);});
+      if(h.age>.65){h.phase='spent';h.warn.visible=false;h.debris.forEach(m=>m.visible=false);}
+    }
+  }
+
+  // Avalanche snowballs are actual rolling hazards with visible timing.
+  for(const b of c.snowballs){
+    b.age+=dt;
+    if(b.phase==='idle'&&p.z-b.z<=17&&p.z-b.z>=-3){
+      b.phase='warning';b.age=0;b.travel=0;b.group.visible=true;b.lane.visible=true;
+      b.group.position.set(b.side*b.span,b.ground+b.R,b.z);
+    }else if(b.phase==='warning'){
+      b.lane.material.opacity=.22+.48*Math.abs(Math.sin(b.age*12));
+      if(b.age>=.82){b.phase='rolling';b.age=0;}
+    }else if(b.phase==='rolling'){
+      b.travel+=dt*8.8;
+      const bx=b.side*(b.span-b.travel);b.group.position.x=bx;
+      b.group.rotation.z=b.side*b.travel/b.R;
+      b.lane.material.opacity=.17;
+      if(c.invulnerable<=0&&Math.hypot(p.x-bx,p.z-b.z)<b.R+.44&&Math.abs(p.y-(b.ground+b.R))<b.R+.55){
+        frozenRespawn('An avalanche snowball knocked you over!');return;
+      }
+      if(b.travel>=b.span*2){
+        b.phase='rest';b.age=0;b.group.visible=false;b.lane.visible=false;
+      }
+    }else if(b.phase==='rest'&&b.age>=1.7)b.phase='idle';
+  }
+  if(c.invulnerable<=0){
+    for(const o of c.slalom){
+      if(Math.hypot(p.x-o.x,p.z-o.z)<o.radius+.36&&p.y-1.25<o.y+o.height-.12){
+        frozenRespawn('You hit a snowy rock!');return;
+      }
+    }
+  }
+  if(p.y-1.25<floor-2.8||Math.abs(p.x)>13||p.z<-157||p.z>15){
+    frozenRespawn('You fell off the ski trail!');return;
+  }
+
+  const steerVector=V(c.sideVelocity,0,-Math.max(c.speed,.8));
+  faceDirection(steerVector,dt,9);
+  const lean=clamp(c.sideVelocity/7.2,-1,1),moving=c.speed>.35;
+  body.rotation.x=lerp(body.rotation.x,c.grounded?(moving?-.25:-.08):-.10,1-Math.exp(-dt*12));
+  body.rotation.z=lerp(body.rotation.z,-lean*.17,1-Math.exp(-dt*10));
+  for(const l of limbs){
+    l.arm.rotation.x=lerp(l.arm.rotation.x,c.grounded?.80:.37,1-Math.exp(-dt*10));
+    l.arm.rotation.z=l.side*.15;l.leg.rotation.x=.04;l.leg.rotation.z=0;
+  }
+  c.skiRig.position.copy(p);
+  const grade=(frozenHeight(p.z+.1)-frozenHeight(p.z-.1))/.2;
+  c.skiRig.rotation.set(c.grounded?-Math.atan(grade):.02,player.rotation.y,-lean*.08,'YXZ');
+  const sprayPos=c.spray.geometry.attributes.position;
+  c.spray.visible=c.grounded&&c.speed>2;
+  c.spraySeeds.forEach(([x,f,j],i)=>{
+    const age=(f+t*(.7+c.speed*.025))%1,z=p.z+age*(.65+c.speed*.29);
+    sprayPos.setXYZ(i,p.x+x*(.45+age*.9)-c.sideVelocity*age*.08,frozenHeight(z)+.12+Math.sin(age*Math.PI)*(.55+Math.abs(lean)*.48)+j*.18,z);
+  });sprayPos.needsUpdate=true;
+  const progress=Math.round(clamp((6-p.z)/151,0,1)*100);
+  $('score').textContent='Ski run: '+progress+'% • '+Math.round(c.speed*3.6)+' km/h';
+  if(c.grounded&&p.z<=-145){
+    playing=false;announce('FROZEN FRONTIER COMPLETE!',2400);sound(360,1200,.40,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Six Worlds Complete!';
-      $('instructions').textContent='You escaped Haunted Hollow and completed all six worlds!';
+      $('menuTitle').textContent='Seven Worlds Complete!';
+      $('instructions').textContent='You conquered Frozen Frontier and completed all seven worlds!';
       $('controlText').textContent='More adventures coming soon.';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);
     return;
   }
-  followCamera(dt,V(0,5.7,12),4);
+  followCamera(dt,V(0,6.8,13),4.5);
 }
 
  camera.position.set(0,9,15);
@@ -4566,6 +5154,8 @@ function animate(){
     updateDino(dt,t);
   }else if(world==='haunted'){
     updateHaunted(dt,t);
+  }else if(world==='frozen'){
+    updateFrozen(dt,t);
   }
 
   renderer.render(
@@ -4576,7 +5166,8 @@ function animate(){
     world==='space'?
     space.scene:
     world==='volcano'?volcano.scene:
-    world==='dino'?dino.scene:haunted.scene,
+    world==='dino'?dino.scene:
+    world==='haunted'?haunted.scene:frozen.scene,
     camera
   );
 }
