@@ -32,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.5</div>
+  <div id="version">Version 1.6</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.5</small>
+  <small>Version 1.6</small>
 </div>
 
 <script type="module">
@@ -1727,6 +1727,7 @@ function clearKeys(){
   if(volcano)volcano.jumpBuffer=0;
   if(haunted)haunted.jumpBuffer=0;
   if(frozen)frozen.jumpBuffer=0;
+  if(factory)factory.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2051,6 +2052,9 @@ function pressKey(key){
     }
     if(world==='frozen'&&frozen){
       frozen.jumpBuffer=.17;
+    }
+    if(world==='factory'&&factory){
+      factory.jumpBuffer=.17;
     }
   }
 
@@ -5115,16 +5119,594 @@ function updateFrozen(dt,t){
   const progress=Math.round(clamp((6-p.z)/151,0,1)*100);
   $('score').textContent='Ski run: '+progress+'% • '+Math.round(c.speed*3.6)+' km/h';
   if(c.grounded&&p.z<=-145){
-    playing=false;announce('FROZEN FRONTIER COMPLETE!',2400);sound(360,1200,.40,'triangle');
-    completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Seven Worlds Complete!';
-      $('instructions').textContent='You conquered Frozen Frontier and completed all seven worlds!';
-      $('controlText').textContent='More adventures coming soon.';
-      $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
-    },2400);
-    return;
+    enterFactory();return;
   }
   followCamera(dt,V(0,6.8,13),4.5);
+}
+
+// ========================================
+// WORLD 8: ROBOT FACTORY
+// ========================================
+
+let factory=null;
+
+function createFactory(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x172936);
+  scene.fog=new THREE.FogExp2(0x233d4d,.0105);
+  scene.add(new THREE.HemisphereLight(0xc8efff,0x8e7457,1.9));
+  const cool=new THREE.DirectionalLight(0xcceeff,2.12);cool.position.set(-32,45,20);scene.add(cool);
+  const warm=new THREE.DirectionalLight(0xffb45f,1.02);warm.position.set(23,20,-45);scene.add(warm);
+  let seed=88291;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd(),TAU=Math.PI*2;
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.74,...opts});
+  const unitBox=new THREE.BoxGeometry(1,1,1),ball=new THREE.SphereGeometry(1,16,12);
+  const cylinders=new THREE.CylinderGeometry(1,1,1,16);
+  function cube(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(unitBox,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function round(parent,mat,x,y,z,sx,sy,sz){
+    const o=mesh(ball,mat,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  function cyl(parent,mat,x,y,z,radius,h,rx=0,ry=0,rz=0){
+    const o=mesh(cylinders,mat,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
+  }
+  function connect(parent,mat,a,b,radius){
+    const o=cyl(parent,mat,0,0,0,radius,1);setLink(o,a,b,radius);return o;
+  }
+  function setLink(o,a,b,radius){
+    const delta=b.clone().sub(a),len=delta.length();
+    o.position.copy(a).addScaledVector(delta,.5);o.scale.set(radius,len,radius);
+    if(len>.0001)o.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());
+  }
+  function texture(kind){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(256,256);
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const n=(rnd()-.5)*17;
+      const grain=Math.sin(x*.65)*5+Math.sin(x*.11+y*.025)*7;
+      let v;
+      if(kind==='steel')v=112+grain+n;
+      else if(kind==='floor')v=(y%64<=2||x%64<=2)?45:91+grain+n;
+      else v=60+grain*.35+n;
+      const k=(y*256+x)*4;img.data[k]=v*.92;img.data[k+1]=v;img.data[k+2]=v*1.07;img.data[k+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    if(kind==='floor'){
+      for(let y=9;y<256;y+=16)for(let x=8;x<256;x+=16){
+        const offs=(Math.floor(y/16)%2)*4;
+        ctx.fillStyle='rgba(220,235,244,.22)';ctx.fillRect(x+offs,y,5,1.5);
+        ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(x+offs,y+1.5,5,1);
+      }
+    }
+    const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+  }
+  const steelTex=texture('steel'),floorTex=texture('floor');
+  const steel=M(0xb3c8d0,{map:steelTex,metalness:.45,roughness:.47});
+  const darkSteel=M(0x526976,{map:steelTex,metalness:.40,roughness:.64});
+  const wall=M(0x557080,{map:steelTex,roughness:.88});
+  const gunmetal=M(0x263c49,{metalness:.48,roughness:.65});
+  const tile=M(0xb7c3c8,{map:floorTex,metalness:.18});
+  const rubber=M(0x29363e,{roughness:.96});
+  const orange=M(0xe59d32,{metalness:.22,roughness:.56});
+  const safety=M(0xffc546,{metalness:.08,roughness:.65});
+  const copper=M(0x9e6d49,{metalness:.55,roughness:.42});
+  const black=M(0x24313b);
+  const glass=M(0x68c1d4,{emissive:0x369dc0,emissiveIntensity:.85,roughness:.24,metalness:.14});
+  const lightStrip=new THREE.MeshBasicMaterial({color:0xbdf4ff});
+  const warmStrip=new THREE.MeshBasicMaterial({color:0xffb749});
+  const lightRed=new THREE.MeshBasicMaterial({color:0xff4c39});
+  const lightGreen=new THREE.MeshBasicMaterial({color:0x56ffd0});
+  const gridMaterial=M(0x82939a,{map:floorTex,roughness:.78});
+  function stripedTexture(){
+    const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+    x.fillStyle='#ffbd38';x.fillRect(0,0,128,128);x.fillStyle='#232c34';
+    for(let j=-128;j<256;j+=40){
+      x.beginPath();x.moveTo(j,0);x.lineTo(j+19,0);x.lineTo(j+147,128);x.lineTo(j+128,128);x.closePath();x.fill();
+    }
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+  }
+  const striped=M(0xffffff,{map:stripedTexture(),roughness:.76});
+  function beltTexture(vx,vz){
+    const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');
+    ctx.fillStyle='#29363f';ctx.fillRect(0,0,128,128);
+    // Long rubber slats and bolts, with painted arrowheads facing the
+    // exact physical direction of the conveyor belt.
+    for(let i=0;i<128;i+=16){
+      ctx.fillStyle=i%32===0?'#43515a':'#39474f';ctx.fillRect(0,i,128,13);
+      ctx.fillStyle='#152530';ctx.fillRect(0,i+13,128,3);
+      ctx.fillStyle='#71848b';ctx.fillRect(6,i+5,4,3);ctx.fillRect(118,i+5,4,3);
+    }
+    ctx.save();ctx.translate(64,64);
+    ctx.rotate(Math.atan2(vx,-vz));
+    ctx.strokeStyle='#92dfec';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-14,7);ctx.lineTo(0,-8);ctx.lineTo(14,7);ctx.stroke();
+    ctx.strokeStyle='#527d87';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,18);ctx.lineTo(0,5);ctx.lineTo(12,18);ctx.stroke();
+    ctx.restore();
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+  }
+
+  // Industrial complex. The actual playable catwalk is elevated above
+  // this enormous assembly bay so the route is easy to read.
+  cube(scene,gridMaterial,0,-2.75,-50,50,.55,140);
+  for(const side of [-1,1]){
+    cube(scene,wall,side*17,8,-51,1.15,21,138);
+    cube(scene,darkSteel,side*16.2,15.4,-51,.66,.8,138);
+    cube(scene,steel,side*16.2,2.1,-51,.55,1.0,138);
+    cube(scene,gunmetal,side*14.8,-.8,-51,3.3,3.7,136);
+    cube(scene,tile,side*14.8,1.18,-51,3.6,.22,136);
+    for(let i=0;i<12;i++){
+      const z=11-i*11;
+      cube(scene,gunmetal,side*16.1,8,z,.52,19,.92);
+      cube(scene,steel,side*16.1,6.0,z,.72,.36,1.5);
+      cube(scene,steel,side*16.1,13.8,z,.78,.38,1.5);
+      // Tall glowing industrial windows set into the wall.
+      const g=groupAt(scene,side*16.36,8.7,z-5.5);g.rotation.y=-side*Math.PI/2;
+      cube(g,gunmetal,0,0,0,7.9,6.3,.35);
+      cube(g,glass,0,0,.22,7.55,5.95,.10);
+      for(let j=-1;j<=1;j++)cube(g,steel,j*2.45,0,.29,.12,6,.13);
+      cube(g,steel,0,0,.32,7.5,.16,.18);
+      cube(g,lightStrip,0,3.1,.35,7.6,.07,.12);
+      // Piping runs down the sides of the hall.
+      const pipeX=side*14.72;
+      cyl(scene,copper,pipeX,5.0,z-.5,.25,9.1);
+      cyl(scene,darkSteel,pipeX,5.15,z-.5,.37,.22);
+      cyl(scene,darkSteel,pipeX,8.9,z-.5,.37,.22);
+      // Overhead industrial girders, high enough for the chase camera.
+      if(side===1){
+        cube(scene,gunmetal,0,17,z,34,.82,.83);
+        cube(scene,steel,0,16.53,z,34,.13,1.07);
+        cube(scene,lightStrip,0,15.95,z,9,.14,.20);
+        for(const s of [-1,1])connect(scene,darkSteel,V(s*14.5,16.8,z),V(s*10.5,12.6,z),.16);
+      }
+    }
+    cyl(scene,copper,side*14.7,11.0,-51,.32,137,Math.PI/2);
+    cyl(scene,darkSteel,side*15.4,12.1,-51,.50,137,Math.PI/2);
+    // Railings and service bays run along the non-playable wall catwalks.
+    for(let z=13;z>=-116;z-=4){
+      cube(scene,gunmetal,side*12.9,1.8,z,.16,1.30,.16);
+    }
+    cube(scene,safety,side*12.9,2.45,-51,.18,.18,137);
+    cube(scene,darkSteel,side*12.9,1.87,-51,.12,.14,137);
+    for(let i=0;i<8;i++){
+      const z=6-i*16.2,x=side*12.1;
+      cube(scene,gunmetal,x,.60,z,3.1,2.8,4.5);
+      cube(scene,steel,x,2.0,z,3.25,.24,4.6);
+      cube(scene,orange,x,2.24,z,2.75,.25,4.0);
+      cube(scene,glass,x-side*1.57,1.4,z,.07,.55,1.9);
+      for(let k=0;k<3;k++)cube(scene,steel,x-side*1.63,.6,z-1.35+k*.35,.08,.17,.18);
+      cube(scene,lightGreen,x-side*1.70,1.9,z,.10,.16,.30);
+    }
+  }
+  // Original robot shells on the side assembly stations—friendly,
+  // chunky machines made from metal panels, vents and digital eyes.
+  function displayRobot(x,z){
+    const g=groupAt(scene,x,2.39,z);
+    cube(g,steel,0,0,0,1.35,.36,1.3);
+    cube(g,orange,0,1.05,0,1.16,1.60,.82);
+    cube(g,gunmetal,0,1.23,-.43,.68,.58,.10);
+    cube(g,glass,0,1.24,-.49,.55,.32,.04);
+    cube(g,steel,0,2.20,0,1.05,.77,.93);
+    cube(g,gunmetal,0,2.23,-.48,.82,.36,.10);
+    for(const s of [-1,1]){
+      cube(g,lightStrip,s*.21,2.23,-.54,.18,.13,.06);
+      cube(g,steel,s*.86,1.28,0,.42,.88,.48,0,0,s*.15);
+      cube(g,darkSteel,s*.34,-.1,0,.43,.30,.52);
+      cyl(g,copper,s*.18,1.05,.44,.13,.12,Math.PI/2);
+    }
+    cyl(g,steel,0,2.77,0,.065,.36);
+    round(g,lightRed,0,2.96,0,.11,.11,.11);
+  }
+  for(const side of [-1,1])for(const z of [-7,-26,-58,-86,-103])displayRobot(side*11.9,z);
+
+  // Large exposed machinery and decorative gears below/outside the route.
+  function gearShape(radius,teeth,depth){
+    const s=new THREE.Shape(),root=radius*.89;
+    for(let i=0;i<teeth*4;i++){
+      const a=i/(teeth*4)*TAU,rr=i%4===0||i%4===3?root:radius;
+      const x=Math.cos(a)*rr,y=Math.sin(a)*rr;
+      if(i===0)s.moveTo(x,y);else s.lineTo(x,y);
+    }
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.045,bevelThickness:.04,curveSegments:1});
+  }
+  const decoGears=[];
+  const decorGeo=gearShape(2.8,18,.46);
+  for(const side of [-1,1])for(const [i,z] of [-11,-34,-58,-82,-103].entries()){
+    const hub=groupAt(scene,side*9.8,-.55,z);
+    const gear=mesh(decorGeo,i%2?darkSteel:steel,0,0,0,hub);gear.rotation.y=Math.PI/2;
+    cyl(hub,orange,0,0,0,1.0,.8,0,0,Math.PI/2);
+    const axle=cyl(scene,gunmetal,side*11.6,-.55,z,.29,4.2,0,0,Math.PI/2);
+    decoGears.push({hub,speed:(i%2?-.65:.65)*side});
+  }
+
+  // Instancing batches only the repeated static decorations. Hazards
+  // and gameplay objects are created below and remain independently animated.
+  scene.updateMatrixWorld(true);
+  const staticBatches=new Map();
+  scene.traverse(o=>{
+    if(!o.isMesh||o.material.transparent||Array.isArray(o.material)||decoGears.some(g=>o.parent===g.hub))return;
+    const p=o.getWorldPosition(V()),key=o.geometry.uuid+'|'+o.material.uuid+'|'+Math.floor(p.z/30);
+    if(!staticBatches.has(key))staticBatches.set(key,[]);
+    staticBatches.get(key).push(o);
+  });
+  for(const objects of staticBatches.values()){
+    if(objects.length<3)continue;
+    const a=objects[0],inst=new THREE.InstancedMesh(a.geometry,a.material,objects.length);
+    objects.forEach((o,i)=>{inst.setMatrixAt(i,o.matrixWorld);o.parent.remove(o);});
+    inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
+  }
+
+  // Real conveyor movement, alternating forward, backward and sideways.
+  const specs=[
+    {x:0,z:6,top:3,w:8.6,d:6.5,type:'pad'},
+    {x:0,z:-3,top:3,w:9.5,d:10,type:'belt',vx:0,vz:-2.7},
+    {x:-.9,z:-16,top:3.20,w:9.5,d:10,type:'belt',vx:0,vz:3.0},
+    {x:0,z:-28,top:3.15,w:10,d:11,type:'belt',vx:2.75,vz:0},
+    {x:0,z:-40,top:3.25,w:10,d:10,type:'belt',vx:-2.8,vz:0},
+    {x:0,z:-49.5,top:3.30,w:11,d:8,type:'pad',checkpoint:true},
+    {x:0,z:-65,top:3.30,w:7.6,d:23,type:'press'},
+    {x:0,z:-78.2,top:3.30,w:8.8,d:3.4,type:'pad'},
+    {x:-2.4,z:-84.8,top:3.30,r:3.26,type:'gear',omega:.68},
+    {x:2.6,z:-92,top:3.40,r:3.31,type:'gear',omega:-.77},
+    {x:-2.4,z:-99.2,top:3.25,r:3.38,type:'gear',omega:.78},
+    {x:0,z:-107.1,top:3.30,w:10,d:7.3,type:'pad',finish:true}
+  ];
+  const platforms=[],belts=[],gearPlatforms=[];
+  function hazardStripe(parent,x,y,z,w,d){
+    const plane=mesh(new THREE.PlaneGeometry(w,d),striped,x,y,z,parent);plane.rotation.x=-Math.PI/2;
+    return plane;
+  }
+  for(const [i,p] of specs.entries()){
+    const group=groupAt(scene,p.x,p.top,p.z);
+    let tex=null;
+    const q={...p,i,group,beltTexture:null,deltaAngle:0};
+    if(p.type==='gear'){
+      const g=groupAt(group,0,0,0);
+      const cog=mesh(gearShape(p.r*1.11,16,.60),i%2?steel:orange,0,-.6,0,g);cog.rotation.x=-Math.PI/2;
+      const inner=mesh(new THREE.CylinderGeometry(p.r*.89,p.r*.89,.12,32),darkSteel,0,-.05,0,g);
+      const circle=mesh(new THREE.TorusGeometry(p.r*.78,.05,7,42),lightStrip,0,.035,0,g);circle.rotation.x=-Math.PI/2;
+      cyl(g,steel,0,.025,0,.62,.16);
+      for(let j=0;j<8;j++){
+        const a=j*TAU/8;
+        const line=cube(g,orange,Math.cos(a)*p.r*.5,.035,Math.sin(a)*p.r*.5,p.r*.56,.055,.15,0,-a,0);
+        cyl(g,steel,Math.cos(a)*p.r*.85,.035,Math.sin(a)*p.r*.85,.105,.09);
+      }
+      const hub=cyl(group,gunmetal,0,-2.0,0,.94,3.4);
+      q.spin=g;gearPlatforms.push(q);
+    }else{
+      cube(group,darkSteel,0,-.60,0,p.w,1.08,p.d);
+      cube(group,gunmetal,0,-1.23,0,p.w*.82,.35,p.d*.88);
+      for(const side of [-1,1]){
+        cube(group,orange,side*(p.w/2-.08),-.21,0,.19,.42,p.d);
+        cube(group,steel,side*(p.w/2-.11),-.56,0,.13,.16,p.d);
+        cube(group,lightStrip,side*(p.w/2-.09),-.38,0,.11,.065,p.d-.24);
+        // Cross-braced supports below the playable floor.
+        connect(group,gunmetal,V(side*p.w*.42,-1.1,-p.d*.36),V(side*p.w*.42,-5.2,p.d*.34),.16);
+      }
+      if(p.type==='belt'){
+        tex=beltTexture(p.vx,p.vz);tex.repeat.set(p.w/3,p.d/3);
+        const m=M(0xffffff,{map:tex,roughness:.85});
+        const top=mesh(new THREE.PlaneGeometry(p.w-.20,p.d-.14),m,0,.015,0,group);top.rotation.x=-Math.PI/2;
+        for(const end of [-1,1]){
+          cyl(group,steel,0,-.25,end*(p.d/2-.13),.25,p.w-.15,0,0,Math.PI/2);
+        }
+        for(const side of [-1,1])for(let z=-p.d*.35;z<p.d*.4;z+=2.2){
+          cyl(group,gunmetal,side*(p.w/2+.04),-.25,z,.115,.12,0,0,Math.PI/2);
+        }
+        q.beltTexture=tex;belts.push(q);
+      }else{
+        cube(group,tile,0,-.035,0,p.w,.07,p.d);
+        if(p.checkpoint||p.finish){
+          cube(group,p.checkpoint?lightGreen:lightStrip,0,.028,-p.d*.35,p.w-.2,.035,.17);
+          cube(group,p.checkpoint?lightGreen:lightStrip,0,.028,p.d*.35,p.w-.2,.035,.17);
+        }
+        if(p.type==='press'){
+          hazardStripe(group,0,.019,p.d*.45,p.w-.1,.68);
+          hazardStripe(group,0,.019,-p.d*.45,p.w-.1,.68);
+        }
+      }
+    }
+    platforms.push(q);
+  }
+  makeLabel('CONVEYORS',scene,0,7,-7,'#a6efff');
+  makeLabel('JUMP',scene,-.5,6.8,-9.5,'#ffd478');
+  makeLabel('CHECKPOINT',scene,0,7.1,-49.5,'#6bffd0');
+
+  // Two articulated robot arms. Their shoulder/elbow use a real
+  // two-link inverse kinematics solve, so the grippers are attached
+  // throughout the sweep and the collision follows the actual claw.
+  const robotArms=[];
+  function buildArm(z,side,phase){
+    const bx=side*8.8,ground=3.2,shoulder=V(bx,ground+2.85,z),L1=6.10,L2=6.25;
+    const g=groupAt(scene,0,0,0);
+    cyl(g,gunmetal,bx,.38,z,1.44,4.7);
+    cyl(g,orange,bx,3.04,z,1.55,.69);
+    cyl(g,steel,bx,3.52,z,1.21,.43);
+    cube(g,orange,bx,4.75,z,1.52,2.3,1.42);
+    round(g,darkSteel,shoulder.x,shoulder.y,shoulder.z,.88,.88,.89);
+    cyl(g,steel,shoulder.x,shoulder.y,z,.50,1.95,Math.PI/2);
+    const upper=cyl(g,orange,0,0,0,.43,1),lower=cyl(g,orange,0,0,0,.34,1);
+    const rodA=cyl(g,steel,0,0,0,.125,1),rodB=cyl(g,steel,0,0,0,.125,1);
+    const elbow=round(g,darkSteel,0,0,0,.66,.66,.70);
+    const elbowBolt=cyl(g,steel,0,0,0,.34,1.45,Math.PI/2);
+    const wrist=round(g,steel,0,0,0,.48,.48,.47);
+    const claw=groupAt(g,0,0,0);
+    cube(claw,gunmetal,0,.04,0,1.47,.44,.84);
+    cube(claw,orange,0,.27,0,1.05,.38,.73);
+    for(const s of [-1,1]){
+      cube(claw,steel,s*.67,-.44,0,.22,.92,.43,0,0,-s*.07);
+      cube(claw,orange,s*.48,-.85,0,.51,.22,.43,0,0,s*.18);
+    }
+    cube(claw,lightRed,0,.13,.46,.70,.15,.065);
+    // Side station's warning beacon is orange before the claw descends.
+    const lamp=round(g,lightRed,bx,4.20,z+1.01,.19,.19,.19);
+    return {g,bx,z,side,phase,shoulder,L1,L2,upper,lower,rodA,rodB,elbow,elbowBolt,wrist,claw,lamp,
+      end:V(),joint:V(),low:false};
+  }
+  robotArms.push(buildArm(-28.7,-1,.3),buildArm(-40.1,1,2.45));
+
+  // Massive stamping pistons cover the width of the press corridor when
+  // down. Green, amber and red lights visibly show each safe/danger phase.
+  const presses=[];
+  for(const [i,z] of [-58.5,-65.7,-72.8].entries()){
+    const top=3.3,w=7.65,d=2.55;
+    const root=groupAt(scene,0,0,z);
+    for(const side of [-1,1]){
+      cube(root,gunmetal,side*4.65,6.20,0,.78,7.8,2.6);
+      cube(root,steel,side*4.65,6.2,0,.94,7.8,.26);
+      cube(root,orange,side*4.65,2.25,0,1.08,.45,3.2);
+      cube(root,striped,side*4.18,4.9,1.10,.06,3.8,.37);
+    }
+    cube(root,gunmetal,0,10.25,0,10.4,.82,3.75);
+    cube(root,orange,0,9.75,0,9.9,.55,3.52);
+    cube(root,steel,0,10.77,0,7.3,.36,2.8);
+    const casing=cyl(root,gunmetal,0,9.23,0,.91,2.10);
+    const rod=cyl(root,steel,0,8.0,0,.42,2.0);
+    const head=groupAt(root,0,7.5,0);
+    cube(head,darkSteel,0,0,0,w,.76,d);
+    cube(head,orange,0,.36,0,w+.04,.23,d+.06);
+    cube(head,striped,0,-.10,d/2+.012,w,.51,.045);
+    cube(head,steel,0,-.42,0,w*.94,.15,d*.92);
+    const lampMat=new THREE.MeshBasicMaterial({color:0x53ffb5});
+    const lamp=cube(root,lampMat,0,9.81,1.82,1.36,.22,.08);
+    const warning=mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({color:0xffa72b,transparent:true,opacity:0,depthWrite:false}),0,top+.048,0,root);warning.rotation.x=-Math.PI/2;
+    hazardStripe(root,0,top+.036,d*.65,w,.46);
+    hazardStripe(root,0,top+.036,-d*.65,w,.46);
+    presses.push({root,top,z,w,d,head,rod,lampMat,warning,period:5.6+i*.17,offset:i*1.58,phase:'open'});
+  }
+  makeLabel('STAMPING PRESSES',scene,0,8.8,-54.6,'#ffe3a2');
+  makeLabel('ROTATING GEARS',scene,-.5,7.3,-81.1,'#9bedff');
+
+  // Assembly bay beneath the gear bridge glows with electrical coils.
+  const coilMat=new THREE.MeshBasicMaterial({color:0x39b8db});
+  for(let z=-81;z>=-105;z-=4.5){
+    cube(scene,gunmetal,0,-1.5,z,11,.36,1.28);
+    for(const side of [-1,1]){
+      cyl(scene,copper,side*3.8,-1.15,z,.52,1.15);
+      cyl(scene,coilMat,side*3.8,-.58,z,.70,.09);
+      cube(scene,lightStrip,side*3.8,-1.22,z,.83,.06,.83);
+    }
+  }
+  const finish=platforms[11],exit=makePortal(scene,finish.x,finish.top+2.0,finish.z-.7,2.05);
+  exit.ring.material.color.setHex(0x8bfeee);exit.ring.material.emissive.setHex(0x28cbb9);
+  for(const s of [-1,1]){
+    cube(scene,steel,s*4.3,finish.top+2.1,finish.z-2.6,.44,4.2,.55);
+    cube(scene,lightGreen,s*4.05,finish.top+2.2,finish.z-2.52,.08,3.6,.10);
+  }
+  cube(scene,darkSteel,0,finish.top+4.6,finish.z-2.6,9.1,.42,.65);
+  makeLabel('EXIT',scene,0,finish.top+5.12,finish.z-.7,'#a8fff0');
+
+  const sparkCount=mobile?70:126,sparkSeeds=[],sparkGeo=new THREE.BufferGeometry();
+  const sparkPos=new Float32Array(sparkCount*3);
+  for(let i=0;i<sparkCount;i++){const side=i%2?1:-1;sparkSeeds.push([side*r(9.4,13.7),r(-116,10),rnd(),r(.26,.9),r(-1.1,1.1)]);}
+  sparkGeo.setAttribute('position',new THREE.BufferAttribute(sparkPos,3));
+  const sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({color:0xffc362,size:.085,transparent:true,opacity:.83,depthWrite:false}));
+  sparks.frustumCulled=false;scene.add(sparks);
+  return {scene,platforms,belts,gearPlatforms,robotArms,presses,decoGears,sparks,sparkSeeds,exit,
+    checkpoint:0,passed:0,grounded:0,velocity:V(),verticalVelocity:0,jumpBuffer:0,coyoteTime:.12,courseTime:0,invulnerable:0};
+}
+
+function factoryInside(p,x,z){
+  return p.type==='gear'?Math.hypot(x-p.x,z-p.z)<=p.r:
+    Math.abs(x-p.x)<=p.w/2&&Math.abs(z-p.z)<=p.d/2;
+}
+
+function factoryArmPose(a,t){
+  const cycle=((t+a.phase)%5.5+5.5)%5.5;
+  let u,ey;
+  // Pick/place: rise while returning, lower, then deliberately sweep
+  // across the belt at character height. It is safe beneath the high claw.
+  if(cycle<.7){u=0;ey=lerp(9.35,4.93,cycle/.70);}
+  else if(cycle<2.55){u=(cycle-.70)/1.85;ey=4.93+Math.sin(u*Math.PI)*.25;}
+  else if(cycle<3.15){u=1;ey=lerp(4.93,9.35,(cycle-2.55)/.60);}
+  else if(cycle<5.1){u=1-(cycle-3.15)/1.95;ey=9.35;}
+  else{u=0;ey=9.35;}
+  const blend=u*u*(3-2*u);
+  const ex=a.side*(6.15-8.95*blend),ez=a.z+Math.sin(blend*Math.PI)*.45;
+  a.end.set(ex,ey,ez);
+  // Solve the elbow in the plane through shoulder and target; choose the
+  // upward elbow solution so the arm never swings through the floor.
+  const d=a.end.clone().sub(a.shoulder),dist=clamp(d.length(),.001,a.L1+a.L2-.015),dir=d.clone().normalize();
+  const along=(a.L1*a.L1-a.L2*a.L2+dist*dist)/(2*dist),height=Math.sqrt(Math.max(0,a.L1*a.L1-along*along));
+  const up=V(0,1,0).addScaledVector(dir,-dir.y).normalize();
+  a.joint.copy(a.shoulder).addScaledVector(dir,along).addScaledVector(up,height);
+  // Segments are cylinders with their exact visible endpoint positions.
+  const d1=a.joint.clone().sub(a.shoulder),d2=a.end.clone().sub(a.joint);
+  function poseLink(o,A,B,r){
+    const delta=B.clone().sub(A),len=delta.length();o.position.copy(A).addScaledVector(delta,.5);
+    o.scale.set(r,len,r);if(len>.0001)o.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());
+  }
+  poseLink(a.upper,a.shoulder,a.joint,.43);poseLink(a.lower,a.joint,a.end,.34);
+  poseLink(a.rodA,a.shoulder.clone().add(V(0,-.45,.42)),a.joint.clone().add(V(0,-.35,.42)),.12);
+  poseLink(a.rodB,a.joint.clone().add(V(0,-.35,.42)),a.end.clone().add(V(0,.16,.36)),.12);
+  a.elbow.position.copy(a.joint);a.elbowBolt.position.copy(a.joint);a.wrist.position.copy(a.end);a.claw.position.copy(a.end);
+  a.claw.rotation.y=.25*a.side*Math.sin(blend*Math.PI);
+  a.low=ey<6.4;
+}
+
+function factoryPressPose(q,t){
+  const age=((t+q.offset)%q.period+q.period)%q.period;
+  let down=0,color=0x59ffc4,opacity=0,phase='open';
+  // Approx. three seconds clear, visible amber warning, fast stamp,
+  // hold, and slow return to the safe height.
+  const open=q.period-2.20;
+  if(age>=open&&age<open+.70){
+    phase='warning';color=0xffc037;opacity=.27+.30*Math.abs(Math.sin(age*17));
+  }else if(age>=open+.70&&age<open+1.00){
+    phase='falling';down=smooth01((age-open-.70)/.30);color=0xff493d;opacity=.42;
+  }else if(age>=open+1.00&&age<open+1.60){
+    phase='closed';down=1;color=0xff493d;opacity=.44;
+  }else if(age>=open+1.60){
+    phase='rising';down=1-smooth01((age-open-1.60)/.60);color=0xff493d;opacity=.30;
+  }
+  const y=lerp(q.top+5.45,q.top+.64,down);
+  q.head.position.y=y;q.phase=phase;
+  const topOfRod=9.95,bottom=y+.38;
+  q.rod.position.y=(topOfRod+bottom)*.5;q.rod.scale.y=Math.max(.08,topOfRod-bottom);
+  q.lampMat.color.setHex(color);q.warning.material.color.setHex(color);q.warning.material.opacity=opacity;
+}
+function smooth01(x){x=clamp(x,0,1);return x*x*(3-2*x);}
+
+function factoryRespawn(reason=''){
+  const c=factory,p=c.platforms[c.checkpoint];
+  resetMotion();
+  player.position.set(p.x,p.top+1.25,p.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=p.i;c.coyoteTime=.12;c.jumpBuffer=0;c.invulnerable=1.0;
+  c.passed=c.checkpoint;c.courseTime=0;
+  for(const g of c.gearPlatforms){g.spin.rotation.y=0;g.deltaAngle=0;}
+  for(const a of c.robotArms)factoryArmPose(a,0);
+  for(const q of c.presses)factoryPressPose(q,0);
+  for(const belt of c.belts)belt.beltTexture.offset.set(0,0);
+  $('score').textContent='Factory stations: '+c.passed+' / 11';
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Control Station':'Checkpoint: Factory Entrance';
+  camera.position.copy(player.position.clone().add(V(0,5.9,12)));
+  if(reason){sound(190,76,.33,'triangle');announce(reason+' Back to your checkpoint!',2000);}
+}
+
+function enterFactory(){
+  if(!factory)factory=createFactory();
+  world='factory';playing=true;factory.checkpoint=0;
+  factory.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Robot Factory';$('upButton').textContent='JUMP';$('downButton').style.display='none';
+  factoryRespawn();sound(300,790,.4,'triangle');
+  announce('RIDE THE CONVEYORS! Watch the robots and time the presses.',4200);
+}
+
+function updateFactory(dt,t){
+  const c=factory,p=player.position;
+  animatePortal(c.exit,t);
+  for(const d of c.decoGears)d.hub.rotation.x=t*d.speed;
+  const sparkPos=c.sparks.geometry.attributes.position;
+  c.sparkSeeds.forEach(([x,z,f,s,dx],i)=>{
+    const age=(f+t*s)%1;sparkPos.setXYZ(i,x+dx*age,3.4+age*2.2-age*age*6.4,z+Math.sin(i*2.1)*age*1.05);
+  });sparkPos.needsUpdate=true;
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  for(const a of c.robotArms)factoryArmPose(a,c.courseTime);
+  for(const q of c.presses)factoryPressPose(q,c.courseTime);
+  for(const b of c.belts){
+    b.beltTexture.offset.x-=b.vx*dt/3;b.beltTexture.offset.y+=b.vz*dt/3;
+    // Periodic wrap prevents floating-point loss on long play sessions.
+    b.beltTexture.offset.x%=1;b.beltTexture.offset.y%=1;
+  }
+  for(const g of c.gearPlatforms){
+    g.deltaAngle=g.omega*dt;g.spin.rotation.y+=g.deltaAngle;
+  }
+  // Responsive familiar walking/jumping. The resting character really
+  // rides the belts and rotates with the cog, rather than only watching
+  // cosmetic movement underneath.
+  const moving=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
+  const hasInput=moving.lengthSq()>0;
+  if(hasInput)moving.normalize();
+  c.velocity.lerp(moving.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!hasInput&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.12;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=10.7;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25;
+  if(c.grounded>=0){
+    const platform=c.platforms[c.grounded];
+    if(platform.type==='belt'){
+      p.x+=platform.vx*dt;p.z+=platform.vz*dt;
+    }else if(platform.type==='gear'){
+      const dx=p.x-platform.x,dz=p.z-platform.z,a=platform.deltaAngle;
+      // Match Three.js' positive Y rotation exactly.
+      p.x=platform.x+dx*Math.cos(a)+dz*Math.sin(a);
+      p.z=platform.z-dx*Math.sin(a)+dz*Math.cos(a);
+    }
+  }
+  p.addScaledVector(c.velocity,dt);
+  c.verticalVelocity-=17.4*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    const newFeet=p.y-1.25;
+    let land=null;
+    for(const platform of c.platforms){
+      if(oldFeet>=platform.top-.10&&newFeet<=platform.top&&factoryInside(platform,p.x,p.z)){
+        if(!land||platform.top>land.top)land=platform;
+      }
+    }
+    if(land){
+      p.y=land.top+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.12;
+      if(land.i>c.passed){c.passed=land.i;$('score').textContent='Factory stations: '+c.passed+' / 11';}
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;$('checkpoint').textContent='Checkpoint: Control Station';
+        announce('FACTORY CHECKPOINT SAVED!',2200);sound(440,1200,.35);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=10.7;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(220,490,.16,'triangle');}
+    }
+  }
+  // The claws and press heads have actual physical hazard volumes.
+  // They are harmless while high above the skeleton.
+  if(c.invulnerable<=0){
+    for(const a of c.robotArms){
+      const clawCenter=a.end.clone().add(V(0,-.30,0));
+      if(Math.hypot(p.x-clawCenter.x,p.z-clawCenter.z)<1.21&&Math.abs(p.y-clawCenter.y)<1.70){
+        factoryRespawn('Caught by a robot claw!');return;
+      }
+      // The lower arm link is also physical when it passes at player height.
+      const near=p.clone();near.y+=.12;
+      const line=a.end.clone().sub(a.joint);
+      const f=clamp(near.clone().sub(a.joint).dot(line)/line.lengthSq(),0,1);
+      if(near.distanceTo(a.joint.clone().addScaledVector(line,f))<.68){
+        factoryRespawn('Watch the moving robot arm!');return;
+      }
+    }
+    for(const q of c.presses){
+      const bottom=q.head.position.y-.51,top=q.head.position.y+.49;
+      if(Math.abs(p.x)<q.w/2+.32&&Math.abs(p.z-q.z)<q.d/2+.30&&p.y+1.81>bottom&&p.y-1.25<top){
+        factoryRespawn('Watch the stamping presses!');return;
+      }
+    }
+  }
+  if(p.y-1.25<=-.6||Math.abs(p.x)>13.2||p.z>13||p.z<-115){
+    factoryRespawn('You fell into the assembly bay!');return;
+  }
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.12:(hasInput?-.12:0),1-Math.exp(-dt*14));body.rotation.z=0;
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.75:(hasInput?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.30:(hasInput?-Math.sin(phase)*.80:0);
+    l.arm.rotation.z=l.side*.1;l.leg.rotation.z=0;
+  }
+  if(c.grounded===11&&p.distanceTo(c.exit.group.position)<2.68){
+    playing=false;
+    announce('ROBOT FACTORY COMPLETE!',2400);sound(390,1300,.40,'triangle');
+    completionTimer=setTimeout(()=>{
+      $('menuTitle').textContent='Eight Worlds Complete!';
+      $('instructions').textContent='You escaped Robot Factory and completed all eight worlds!';
+      $('controlText').textContent='More adventures coming soon.';
+      $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
+    },2400);return;
+  }
+  followCamera(dt,V(0,5.9,12),4.1);
 }
 
  camera.position.set(0,9,15);
@@ -5156,6 +5738,8 @@ function animate(){
     updateHaunted(dt,t);
   }else if(world==='frozen'){
     updateFrozen(dt,t);
+  }else if(world==='factory'){
+    updateFactory(dt,t);
   }
 
   renderer.render(
@@ -5167,7 +5751,8 @@ function animate(){
     space.scene:
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
-    world==='haunted'?haunted.scene:frozen.scene,
+    world==='haunted'?haunted.scene:
+    world==='frozen'?frozen.scene:factory.scene,
     camera
   );
 }
