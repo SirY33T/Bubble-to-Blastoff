@@ -11,6 +11,7 @@ body{margin:0;overflow:hidden;background:#003550;color:white;font-family:Arial,s
 canvas{display:block}
 #hud{position:absolute;top:12px;left:12px;background:#001e35cc;border:2px solid #6ce9ff;border-radius:14px;padding:12px;pointer-events:none;backdrop-filter:blur(6px)}
 #hud h2{margin:0 0 8px;color:#79efff}
+#pressStatus{display:none;margin-top:7px;padding-top:6px;border-top:1px solid #6ce9ff66;font-size:11px;font-weight:800;letter-spacing:.05em}
 #version{font-size:11px;opacity:.7;margin-top:6px}
 #message{position:absolute;top:25%;width:100%;padding:10px;text-align:center;font-size:clamp(20px,4vw,28px);font-weight:bold;text-shadow:0 3px 8px black;pointer-events:none}
 #menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:25px;background:linear-gradient(#00547888,#001425f5)}
@@ -32,7 +33,8 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.6</div>
+  <div id="pressStatus" aria-live="polite"></div>
+  <div id="version">Version 1.6.1</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +65,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.6</small>
+  <small>Version 1.6.1</small>
 </div>
 
 <script type="module">
@@ -1764,6 +1766,7 @@ function restart(){
   clearTimeout(messageTimer);
 
   world='reef';
+  $('pressStatus').style.display='none';
   playing=true;
   count=0;
 
@@ -5450,34 +5453,53 @@ function createFactory(){
 
   // Massive stamping pistons cover the width of the press corridor when
   // down. Green, amber and red lights visibly show each safe/danger phase.
-  const presses=[];
+  const presses=[],cameraParts=[];
   for(const [i,z] of [-58.5,-65.7,-72.8].entries()){
     const top=3.3,w=7.65,d=2.55;
-    const root=groupAt(scene,0,0,z);
+    const root=groupAt(scene,0,0,z),nearSide=new Set(),overhead=new Set();
     for(const side of [-1,1]){
-      cube(root,gunmetal,side*4.65,6.20,0,.78,7.8,2.6);
-      cube(root,steel,side*4.65,6.2,0,.94,7.8,.26);
-      cube(root,orange,side*4.65,2.25,0,1.08,.45,3.2);
-      cube(root,striped,side*4.18,4.9,1.10,.06,3.8,.37);
+      const posts=[
+        cube(root,gunmetal,side*4.65,6.20,0,.78,7.8,2.6),
+        cube(root,steel,side*4.65,6.2,0,.94,7.8,.26),
+        cube(root,orange,side*4.65,2.25,0,1.08,.45,3.2),
+        cube(root,striped,side*4.18,4.9,1.10,.06,3.8,.37)
+      ];
+      if(side===1)posts.forEach(m=>nearSide.add(m));
     }
-    cube(root,gunmetal,0,10.25,0,10.4,.82,3.75);
-    cube(root,orange,0,9.75,0,9.9,.55,3.52);
-    cube(root,steel,0,10.77,0,7.3,.36,2.8);
+    overhead.add(cube(root,gunmetal,0,10.25,0,10.4,.82,3.75));
+    overhead.add(cube(root,orange,0,9.75,0,9.9,.55,3.52));
+    overhead.add(cube(root,steel,0,10.77,0,7.3,.36,2.8));
     const casing=cyl(root,gunmetal,0,9.23,0,.91,2.10);
+    overhead.add(casing);
     const rod=cyl(root,steel,0,8.0,0,.42,2.0);
     const head=groupAt(root,0,7.5,0);
     cube(head,darkSteel,0,0,0,w,.76,d);
     cube(head,orange,0,.36,0,w+.04,.23,d+.06);
     cube(head,striped,0,-.10,d/2+.012,w,.51,.045);
     cube(head,steel,0,-.42,0,w*.94,.15,d*.92);
+    // Clone only the press materials; no shared factory materials are
+    // modified by the cutaway. Lamps and ground markers stay opaque.
+    root.traverse(o=>{
+      if(!o.isMesh)return;
+      o.material=o.material.clone();
+      cameraParts.push({mesh:o,nearSide:nearSide.has(o),overhead:overhead.has(o),isHead:o.parent===head});
+    });
     const lampMat=new THREE.MeshBasicMaterial({color:0x53ffb5});
     const lamp=cube(root,lampMat,0,9.81,1.82,1.36,.22,.08);
+    // Visible low signals on both edges of the press: green = clear,
+    // amber = preparing to close, red = wait.
+    for(const side of [-1,1]){
+      cube(root,lampMat,side*3.53,top+.062,d/2+.63,.39,.07,.40);
+      cube(root,lampMat,side*3.53,top+.062,-d/2-.63,.39,.07,.40);
+    }
+    cube(root,lampMat,0,top+.065,d/2+.63,6.65,.045,.115);
+    cube(root,lampMat,-4.07,5.75,1.73,.18,.48,.31);
     const warning=mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({color:0xffa72b,transparent:true,opacity:0,depthWrite:false}),0,top+.048,0,root);warning.rotation.x=-Math.PI/2;
     hazardStripe(root,0,top+.036,d*.65,w,.46);
     hazardStripe(root,0,top+.036,-d*.65,w,.46);
     presses.push({root,top,z,w,d,head,rod,lampMat,warning,period:5.6+i*.17,offset:i*1.58,phase:'open'});
   }
-  makeLabel('STAMPING PRESSES',scene,0,8.8,-54.6,'#ffe3a2');
+  const pressLabel=makeLabel('STAMPING PRESSES',scene,0,8.8,-54.6,'#ffe3a2');
   makeLabel('ROTATING GEARS',scene,-.5,7.3,-81.1,'#9bedff');
 
   // Assembly bay beneath the gear bridge glows with electrical coils.
@@ -5505,7 +5527,7 @@ function createFactory(){
   sparkGeo.setAttribute('position',new THREE.BufferAttribute(sparkPos,3));
   const sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({color:0xffc362,size:.085,transparent:true,opacity:.83,depthWrite:false}));
   sparks.frustumCulled=false;scene.add(sparks);
-  return {scene,platforms,belts,gearPlatforms,robotArms,presses,decoGears,sparks,sparkSeeds,exit,
+  return {scene,platforms,belts,gearPlatforms,robotArms,presses,decoGears,sparks,sparkSeeds,exit,cameraParts,cameraMeshList:cameraParts.map(p=>p.mesh),cameraRay:new THREE.Raycaster(),pressLabel,
     checkpoint:0,passed:0,grounded:0,velocity:V(),verticalVelocity:0,jumpBuffer:0,coyoteTime:.12,courseTime:0,invulnerable:0};
 }
 
@@ -5570,6 +5592,70 @@ function factoryPressPose(q,t){
 }
 function smooth01(x){x=clamp(x,0,1);return x*x*(3-2*x);}
 
+// A local camera cutaway for the stamping corridor. The view is lower
+// and offset to the right of the track, so the press heads and the
+// character are visible together. Only camera-facing structure is
+// faded; press collision geometry, animation and timings never change.
+function factoryCamera(dt,snap=false){
+  const c=factory,p=player.position;
+  const enter=smooth01((-p.z-45.5)/5.0);
+  const leave=smooth01((p.z+82.2)/5.2);
+  const blend=enter*leave;
+  const narrow=camera.aspect<1;
+  const regular=p.clone().add(V(0,5.9,12));
+  const side=V(clamp(p.x+(narrow?5.0:8.4),narrow?3.8:6.8,narrow?8.2:9.6),
+    7.75,p.z+(narrow?8.8:6.6));
+  const desired=regular.lerp(side,blend);
+  if(snap)camera.position.copy(desired);
+  else camera.position.lerp(desired,1-Math.exp(-dt*lerp(7,8,blend)));
+  const regularLook=V(p.x,p.y+.3,p.z-4.1);
+  const corridorLook=V(p.x*.82,clamp(p.y+.38,4.65,6.8),p.z-(narrow?2.1:2.8));
+  camera.lookAt(regularLook.lerp(corridorLook,blend));
+  // The cutaway is display-only. Every press keeps the original
+  // hitbox, moving head, phase duration and floor warning.
+  const obscuring=new Set();
+  if(blend>.025){
+    // Find metalwork between the actual camera and three points on the
+    // skeleton. Fading these parts also handles jumps and lateral motion.
+    const ray=c.cameraRay;
+    for(const q of c.presses)q.root.updateMatrixWorld(true);
+    const samples=[V(p.x,p.y-.72,p.z),V(p.x,p.y+.38,p.z),V(p.x,p.y+1.51,p.z),
+      V(p.x-.35,p.y+.38,p.z),V(p.x+.35,p.y+.38,p.z)];
+    for(const target of samples){
+      const d=target.clone().sub(camera.position),len=d.length();
+      if(len<.2)continue;
+      ray.set(camera.position,d.normalize());ray.near=.015;ray.far=len-.10;
+      for(const hit of ray.intersectObjects(c.cameraMeshList,false))obscuring.add(hit.object);
+    }
+  }
+  for(const part of c.cameraParts){
+    // The near pillar and overhead frame open up the view of the aisle.
+    // Keep the active press head opaque unless it obscures the player.
+    let goal=part.nearSide?.13:part.overhead?.32:1;
+    if(obscuring.has(part.mesh))goal=Math.min(goal,part.isHead?.19:.10);
+    // Full protection when a press part is directly in front of the player.
+    const alpha=obscuring.has(part.mesh)?goal:lerp(1,goal,blend);
+    const m=part.mesh.material,transparent=alpha<.995;
+    if(m.transparent!==transparent){m.transparent=transparent;m.depthWrite=!transparent;m.needsUpdate=true;}
+    m.opacity=alpha;
+  }
+  c.pressLabel.visible=blend<.70;
+  // A small timing cue tracks the next press even if the original
+  // signal lamp is blocked by a nearby machine. The ground signals
+  // remain synchronized with the real press phase, too.
+  const next=c.presses.find(q=>p.z>=q.z-q.d/2-.40);
+  const hud=$('pressStatus');
+  if(blend>.20&&next){
+    const n=c.presses.indexOf(next)+1,go=next.phase==='open';
+    const text='PRESS '+n+': '+(go?'GO':next.phase==='warning'?'WAIT — closing':'WAIT');
+    if(hud.textContent!==text)hud.textContent=text;
+    const color=go?'#69ffd0':next.phase==='warning'?'#ffd675':'#ff8a78';
+    hud.style.color=color;hud.style.display='block';
+  }else if(blend>.20&&!next){
+    hud.textContent='PRESSES CLEAR';hud.style.color='#69ffd0';hud.style.display='block';
+  }else hud.style.display='none';
+}
+
 function factoryRespawn(reason=''){
   const c=factory,p=c.platforms[c.checkpoint];
   resetMotion();
@@ -5582,7 +5668,7 @@ function factoryRespawn(reason=''){
   for(const belt of c.belts)belt.beltTexture.offset.set(0,0);
   $('score').textContent='Factory stations: '+c.passed+' / 11';
   $('checkpoint').textContent=c.checkpoint?'Checkpoint: Control Station':'Checkpoint: Factory Entrance';
-  camera.position.copy(player.position.clone().add(V(0,5.9,12)));
+  factoryCamera(0,true);
   if(reason){sound(190,76,.33,'triangle');announce(reason+' Back to your checkpoint!',2000);}
 }
 
@@ -5706,7 +5792,7 @@ function updateFactory(dt,t){
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  followCamera(dt,V(0,5.9,12),4.1);
+  factoryCamera(dt);
 }
 
  camera.position.set(0,9,15);
