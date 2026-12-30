@@ -32,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.3</div>
+  <div id="version">Version 1.4</div>
 </div>
 
 <div id="message"></div>
@@ -63,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.3</small>
+  <small>Version 1.4</small>
 </div>
 
 <script type="module">
@@ -1725,6 +1725,7 @@ function clearKeys(){
   if(candy)candy.jumpBuffer=0;
   if(space)space.jumpBuffer=0;
   if(volcano)volcano.jumpBuffer=0;
+  if(haunted)haunted.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2043,6 +2044,9 @@ function pressKey(key){
     }
     if(world==='volcano'&&volcano){
       volcano.jumpBuffer=.16;
+    }
+    if(world==='haunted'&&haunted){
+      haunted.jumpBuffer=.16;
     }
   }
 
@@ -4049,8 +4053,490 @@ function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.positio
  }
  $('score').textContent='Flight Rings: '+c.passed+' / '+c.gates.length;
  if(p.z<-220&&c.passed<c.gates.length&&!$('message').textContent)announce('Collect all flight rings first! You can fly back.',2000);
- if(p.z<-220&&c.passed===c.gates.length){playing=false;announce('DINOSAUR FLIGHT COMPLETE!',2200);completionTimer=setTimeout(()=>{$('menuTitle').textContent='Five Worlds Complete!';$('instructions').textContent='You completed all five worlds!';$('controlText').textContent='More adventures coming soon.';$('play').textContent='PLAY AGAIN';$('menu').style.display='flex';},2200);}
+ if(p.z<-220&&c.passed===c.gates.length){enterHaunted();return;}
  followCamera(dt,V(0,4,10),3);
+}
+
+// ========================================
+// WORLD 6: HAUNTED HOLLOW
+// ========================================
+
+let haunted=null;
+
+function createHaunted(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x171b35);
+  scene.fog=new THREE.FogExp2(0x292b47,.014);
+  scene.add(new THREE.HemisphereLight(0xc5c9fa,0x575074,1.85));
+  const moonlight=new THREE.DirectionalLight(0xa3beff,2.25);
+  moonlight.position.set(-32,40,16);scene.add(moonlight);
+  const warmLight=new THREE.DirectionalLight(0xe0b080,.70);
+  warmLight.position.set(16,18,-38);scene.add(warmLight);
+  let rng=68329;
+  const rnd=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.87,...opts});
+  const unitBox=new THREE.BoxGeometry(1,1,1),ico=new THREE.IcosahedronGeometry(1,1);
+  function block(parent,material,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(unitBox,material,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ball(parent,material,x,y,z,a,b,c){
+    const o=mesh(sphereGeometry,material,x,y,z,parent);o.scale.set(a,b,c);return o;
+  }
+  function tube(parent,points,radius,material){
+    const path=new THREE.CatmullRomCurve3(points.map(a=>V(...a)));
+    return mesh(new THREE.TubeGeometry(path,Math.max(8,points.length*5),radius,7,false),material,0,0,0,parent);
+  }
+  function column(parent,mat,x,y,z,h,radius){
+    return mesh(new THREE.CylinderGeometry(radius*.91,radius,h,12),mat,x,y,z,parent);
+  }
+  function imageTexture(kind){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(256,256);
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const n=(rnd()-.5)*24,grain=Math.sin(x*.12+Math.sin(y*.055)*3)*8+Math.sin(y*.14+x*.08)*5;
+      let v;
+      if(kind==='stone'){
+        const row=Math.floor(y/32),u=(x+16*(row%2))%64;
+        const mortar=y%32<2||u<2;
+        v=mortar?53+n*.3:113+n+grain+Math.sin(row*23+Math.floor((x+16*(row%2))/64)*17)*10;
+      }else{
+        const crack=x%32<2,knots=Math.sin(x*.45+Math.sin(y*.08)*2)*8;
+        v=crack?35+n:106+n+grain+knots;
+      }
+      const i=(y*256+x)*4;
+      img.data[i]=v*(kind==='stone'?1:1.12);img.data[i+1]=v*(kind==='stone'?1:.83);img.data[i+2]=v*(kind==='stone'?1.06:.70);img.data[i+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+  }
+  const bricks=imageTexture('stone'),wood=imageTexture('wood');
+  const brickMat=M(0xa8a2b8,{map:bricks}),trim=M(0x7a7488),foundation=M(0x393a4c,{map:bricks});
+  const beamMat=M(0x493335,{map:wood});
+  const darkWood=M(0x51393c,{map:wood});
+  const bronze=M(0xb89962,{metalness:.5,roughness:.47});
+  const iron=M(0x3d3a4e,{metalness:.4});
+  const glass=M(0x8da6e1,{emissive:0x637de0,emissiveIntensity:1.25,roughness:.28});
+  const glassPurple=M(0xa799da,{emissive:0x6e4cb9,emissiveIntensity:.95,roughness:.32});
+  const dark=M(0x29232f);
+  const floorMat=M(0x514d5d,{map:bricks});
+  const moonMat=new THREE.MeshBasicMaterial({color:0xf5e9cd,fog:false});
+  ball(scene,moonMat,-24,30,-71,7,7,6);
+  // Courtyard continues below the lost floor. The playable route is above it.
+  block(scene,foundation,0,-1.35,-34,64,2.1,122);
+  block(scene,floorMat,0,-.15,-3,24,.25,34);
+  for(const s of [-1,1]){
+    // Mansion facade, twin Gothic towers, and gate opening.
+    block(scene,brickMat,s*14,8,-12,11,17,4);
+    block(scene,trim,s*14,1,-12,12,1.4,5);
+    block(scene,brickMat,s*18,13,-13,8.6,26,8.5);
+    block(scene,trim,s*18,25.7,-13,9.4,1,9.4);
+    const roof=mesh(new THREE.ConeGeometry(7.0,10,4),M(0x342b48,{map:wood}),s*18,31,-13,scene);roof.rotation.y=Math.PI/4;
+    mesh(new THREE.ConeGeometry(.68,3,8),bronze,s*18,37.6,-13,scene);
+    for(let j=0;j<3;j++){
+      block(scene,trim,s*(9.2+j*3.9),17.1,-12,2.1,2.3,4.3);
+    }
+    // Courtyard fence and pointed wrought iron railings.
+    for(let z=10;z>=-8;z-=3.3){
+      column(scene,iron,s*9.7,1.5,z,3,.12);
+      mesh(new THREE.ConeGeometry(.23,.59,4),iron,s*9.7,3.1,z,scene);
+    }
+    block(scene,iron,s*9.7,1,-.2,.12,.15,23.5);
+    block(scene,iron,s*9.7,2.4,-.2,.12,.14,23.5);
+  }
+  // Pointed arches: two sides sweep up to a tall cusp. The center stays clear.
+  function arch(parent,x,y,z,half,rise,material,radius=.30){
+    const pts=[[x-half,y,z],[x-half,y+rise*.50,z],[x-half*.77,y+rise*.80,z],[x,y+rise,z],[x+half*.77,y+rise*.80,z],[x+half,y+rise*.50,z],[x+half,y,z]];
+    return tube(parent,pts,radius,material);
+  }
+  arch(scene,0,2.7,-10,8.5,14.9,trim,.66);
+  arch(scene,0,2.7,-10,7.85,13.7,bronze,.11);
+  // Stained-glass window frames and mullions.
+  function windowPanel(parent,x,y,z,width,height,rotation,material){
+    const g=groupAt(parent,x,y,z);g.rotation.y=rotation;
+    block(g,trim,0,0,0,width+.55,height+.6,.34);
+    block(g,material,0,-.31,.20,width,height-.72,.11);
+    const top=mesh(new THREE.ConeGeometry(width*.50,1.25,4),material,0,height*.50-.36,.21,g);top.scale.z=.12;top.rotation.y=Math.PI/4;
+    block(g,iron,0,0,.31,.12,height-.05,.1);
+    block(g,iron,0,-.3,.31,width,.115,.1);
+    block(g,bronze,0,1.30,.31,width*.84,.09,.09);
+    for(const side of [-1,1]){
+      block(g,iron,side*width*.38,0,.30,.08,height-.9,.1);
+      const diamond=block(g,glassPurple,side*width*.24,.55,.37,.37,.37,.06,0,0,Math.PI/4);
+    }
+    return g;
+  }
+  for(const s of [-1,1]){
+    windowPanel(scene,s*18,15,-8.65,3.2,7.2,0,glass);
+    windowPanel(scene,s*14,7.7,-9.65,2.7,5.2,0,glassPurple);
+  }
+  // Inside: an enormous ruined Gothic gallery. Walls and scenery stay
+  // outside the actual jumping corridor, even when the camera looks backward.
+  for(const s of [-1,1]){
+    block(scene,brickMat,s*12.7,7.9,-45,1.65,17.3,68);
+    block(scene,foundation,s*12.2,1.4,-45,2.8,3.6,68);
+    block(scene,trim,s*11.8,12.85,-45,1.05,.40,68);
+    block(scene,darkWood,s*11.4,5.25,-45,2.3,.45,68);
+    block(scene,bronze,s*10.4,5.7,-45,.11,.15,68);
+    for(let i=0;i<8;i++){
+      const z=-15-i*8.5;
+      column(scene,trim,s*10.6,7.7,z,13.8,.61);
+      block(scene,foundation,s*10.6,1.15,z,1.9,1.55,1.9);
+      block(scene,trim,s*10.6,14.5,z,1.9,.7,1.9);
+      if(i<7)windowPanel(scene,s*11.79,9.3,z-4.25,3.05,5.6,-s*Math.PI/2,i%2===0?glass:glassPurple);
+      // Upper balcony rails.
+      for(let k=0;k<3;k++)column(scene,iron,s*10.32,6.10,z-1.05-k*2.5,1.05,.065);
+    }
+    for(let z=-21;z>-75;z-=13){
+      // Old violet banners with a stylized diamond crest.
+      block(scene,M(0x593354,{roughness:1}),s*11.7,11.2,z,.10,3.6,1.9);
+      block(scene,bronze,s*11.62,12.95,z,.10,.13,2.15);
+      block(scene,bronze,s*11.61,11.3,z,.07,.65,.65,Math.PI/4);
+      block(scene,bronze,s*11.6,9.47,z,.08,.09,1.9);
+    }
+  }
+  // Ribbed high ceiling arches visually suggest a roof without blocking cameras.
+  for(const z of [-21,-38,-55,-72]){
+    arch(scene,0,13.9,z,10.5,8.0,trim,.42);
+    arch(scene,0,14.4,z,9.8,7.4,bronze,.10);
+  }
+  const flames=[];
+  const flameMat=new THREE.MeshBasicMaterial({color:0xffc56b});
+  const emberMat=new THREE.MeshBasicMaterial({color:0xfff1af});
+  function candle(parent,x,y,z,size){
+    block(parent,M(0xb8a686),x,y,z,size*.30,size*.87,size*.30);
+    const outer=ball(parent,flameMat,x,y+size*.65,z,size*.21,size*.42,size*.21);
+    ball(parent,emberMat,x,y+size*.56,z,size*.10,size*.19,size*.10);
+    flames.push({outer,base:size,phase:r(0,Math.PI*2)});
+  }
+  for(const [i,z] of [-25,-48,-69].entries()){
+    const chandelier=groupAt(scene,0,14.6,z);
+    column(chandelier,iron,0,3.7,0,7.2,.06);
+    const hoop=mesh(new THREE.TorusGeometry(2.35,.13,8,32),bronze,0,-.4,0,chandelier);hoop.rotation.x=Math.PI/2;
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3,xx=Math.cos(a)*2.3,zz=Math.sin(a)*2.3;
+      tube(chandelier,[[0,1.4,0],[xx*.65,-.28,zz*.65],[xx,-.4,zz]],.07,iron);
+      candle(chandelier,xx,-.03,zz,.66);
+    }
+    const light=new THREE.PointLight(0xffbf75,25,21,2);
+    light.position.set(0,11,z);scene.add(light);
+  }
+  // Broken furniture, bookcases, dusty tombstones and bare trees outside.
+  const bookColors=[0x715148,0x665673,0x40576a,0x89755b,0x4c6558].map(v=>M(v));
+  for(const [j,z] of [-23,-34,-45,-57,-68].entries()){
+    const s=j%2===0?1:-1;
+    const shelf=groupAt(scene,s*10.3,1.4,z);shelf.rotation.y=-s*Math.PI/2;
+    block(shelf,darkWood,0,2.5,0,3.4,5.1,1.2);
+    for(let i=0;i<3;i++){
+      block(shelf,beamMat,0,1.0+i*1.45,.65,3.25,.14,.35);
+      let x=-1.35;
+      for(let k=0;k<7;k++){
+        const w=r(.20,.37),h=r(.55,1.10);
+        block(shelf,bookColors[(i+k)%bookColors.length],x+w/2,1.07+i*1.45+h*.5,.75,w,h,.26,0,0,r(-.045,.045));x+=w+.055;
+      }
+    }
+  }
+  const treeMat=M(0x423446,{map:wood});
+  for(const [i,z] of [10,2,-4,13,4,-5].entries()){
+    const s=i<3?-1:1,x=s*r(13,22),h=r(6,11);
+    tube(scene,[[x,-.3,z],[x+.3,h*.37,z],[x-.4,h*.70,z+.3],[x+.1,h,z]],.28,treeMat);
+    for(const d of [-1,1]){
+      tube(scene,[[x,h*.45,z],[x+d*1.5,h*.65,z+.65],[x+d*3.0,h*.79,z+1.2]],.16,treeMat);
+      tube(scene,[[x+d*1.1,h*.61,z+.45],[x+d*1.8,h*.83,z+.2],[x+d*2.4,h*.94,z]],.085,treeMat);
+    }
+  }
+  for(const s of [-1,1])for(let i=0;i<5;i++){
+    const x=s*r(13,24),z=r(-5,10),g=groupAt(scene,x,0,z);g.rotation.y=r(-.45,.45);
+    block(g,foundation,0,.2,0,1.65,.4,1.05);
+    block(g,trim,0,.9,0,1.18,1.5,.42);
+    ball(g,trim,0,1.64,0,.59,.52,.23);
+    block(g,foundation,0,1.15,.225,.53,.09,.04);
+  }
+  // Batch repeated architecture by material and hall section to keep
+  // the richly decorated mansion efficient even on mobile devices.
+  scene.updateMatrixWorld(true);
+  const movingFlames=new Set(flames.map(f=>f.outer)),batches=new Map();
+  scene.traverse(o=>{
+    if(!o.isMesh||movingFlames.has(o)||o.material.transparent||Array.isArray(o.material))return;
+    const pos=o.getWorldPosition(V());
+    const key=o.geometry.uuid+'|'+o.material.uuid+'|'+Math.floor(pos.z/22);
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(o);
+  });
+  for(const objects of batches.values()){
+    if(objects.length<3)continue;
+    const first=objects[0],inst=new THREE.InstancedMesh(first.geometry,first.material,objects.length);
+    objects.forEach((o,i)=>{inst.setMatrixAt(i,o.matrixWorld);o.parent.remove(o);});
+    inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
+  }
+  // A low spectral mist fills the collapsed hall below the platforms.
+  const mistMat=new THREE.ShaderMaterial({
+    uniforms:{time:{value:0}},
+    vertexShader:`
+      varying vec2 p;
+      void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}
+    `,
+    fragmentShader:`
+      precision mediump float;
+      varying vec2 p;
+      uniform float time;
+      void main(){
+        vec2 q=p*vec2(11.0,30.0);
+        float s=sin(q.x*1.6+sin(q.y*.7-time*.24)*2.0+time*.19);
+        s+=sin(q.y*1.2+sin(q.x*.8+time*.22)*2.0);
+        float f=smoothstep(-1.6,1.6,s);
+        vec3 color=mix(vec3(.10,.12,.19),vec3(.29,.48,.44),f);
+        gl_FragColor=vec4(color,.88);
+      }
+    `,transparent:true,depthWrite:false,side:THREE.DoubleSide
+  });
+  const mist=mesh(new THREE.PlaneGeometry(23,83),mistMat,0,.20,-35,scene);mist.rotation.x=-Math.PI/2;
+  const dustCount=mobile?85:150,dustPositions=new Float32Array(dustCount*3),dustSeeds=[];
+  for(let i=0;i<dustCount;i++)dustSeeds.push([r(-10,10),r(.4,15),r(-79,12),r(.12,.50)]);
+  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+  const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xabc8bd,size:.075,transparent:true,opacity:.58,depthWrite:false}));
+  dust.frustumCulled=false;scene.add(dust);
+
+  // Levels of spectral stepping stones. Lavender cracked slabs vanish after
+  // a visible 1-second warning; blue-gray and green stones remain solid.
+  const pathX=[0,-3,2.4,-2.5,3.4,-2.8,0,3.6,-2.7,3.0,-3.2,2.0,0];
+  const heights=[3.25,3.45,3.5,3.25,3.6,3.35,3.55,3.55,3.35,3.65,3.5,3.4,3.55];
+  const fragileSet=new Set([1,3,5,7,9,11]);
+  const platforms=[];
+  const safeMaterial=M(0x7d839b,{map:bricks});
+  const stableEdge=M(0x9dabc6,{emissive:0x54629b,emissiveIntensity:.38});
+  const checkpointMat=M(0x7eafa3,{map:bricks,emissive:0x2ca58b,emissiveIntensity:.25});
+  const fragileBase=0x9671bb,fragileGlow=0x512e8b;
+  for(let i=0;i<pathX.length;i++){
+    const x=pathX[i],z=5-i*6.8,top=heights[i],fragile=fragileSet.has(i);
+    const safe=i===0||i===6||i===12;
+    const w=safe?6.4:4.9,d=safe?5.5:4.65;
+    const group=groupAt(scene,x,top,z);
+    const surface=fragile?M(fragileBase,{map:bricks,emissive:fragileGlow,emissiveIntensity:.40}):(safe?checkpointMat:safeMaterial);
+    const edgeMat=fragile?M(0xc394ff,{emissive:0x8e4ee5,emissiveIntensity:.87}):stableEdge;
+    block(group,surface,0,-.36,0,w,.72,d);
+    block(group,surface,0,-.91,0,w*.83,.45,d*.85);
+    for(const side of [-1,1]){
+      block(group,edgeMat,side*(w/2-.08),.02,0,.14,.05,d-.1);
+      block(group,edgeMat,0,.02,side*(d/2-.08),w-.1,.05,.14);
+    }
+    if(fragile){
+      // Jagged etched cracks identify the disappearing slabs before landing.
+      const crack=M(0x241831,{emissive:0x311443,emissiveIntensity:.22});
+      const pts=[[-w*.40,.016,-d*.34],[-w*.11,.018,-d*.08],[w*.05,.017,-d*.13],[w*.22,.018,d*.15],[w*.43,.02,d*.30]];
+      tube(group,pts,.034,crack);
+      tube(group,[[w*.05,.019,-d*.13],[w*.17,.019,-d*.37],[w*.38,.019,-d*.40]],.023,crack);
+    }else if(safe){
+      const mark=mesh(new THREE.TorusGeometry(1.65,.065,8,40),M(0x7cffe1,{emissive:0x35dc9e,emissiveIntensity:1}),0,.045,0,group);mark.rotation.x=-Math.PI/2;
+      for(const side of [-1,1])for(const dir of [-1,1]){
+        const torch=groupAt(group,side*(w/2-.25),.08,dir*(d/2-.25));
+        block(torch,bronze,0,.28,0,.19,.56,.19);candle(torch,0,.65,0,.35);
+      }
+    }
+    platforms.push({index:i,group,x,z,top,w,d,width:w,depth:d,fragile,surface,edgeMat,phase:'ready',age:0,solid:true});
+  }
+  // Original sheet-ghost models with scalloped hems, flowing arms and
+  // clear glowing silhouettes; kid-friendly, no graphic imagery.
+  const ghostCloth=M(0xb0e4e9,{transparent:true,opacity:.82,emissive:0x497c9c,emissiveIntensity:.72,side:THREE.DoubleSide,depthWrite:false});
+  const ghostRim=new THREE.MeshBasicMaterial({color:0x75eedf,transparent:true,opacity:.25,side:THREE.DoubleSide,depthWrite:false});
+  const ghostEye=M(0x172535,{emissive:0x152333,emissiveIntensity:.45,roughness:.3});
+  const ghostShine=new THREE.MeshBasicMaterial({color:0xe9fff3});
+  function ghostBody(){
+    const pos=[],uv=[],inds=[],rows=19,cols=32;
+    for(let j=0;j<=rows;j++){
+      const f=j/rows,y=1.08-f*2.65;
+      const rad=f<.37?Math.max(.018,.84*Math.sin(f/.37*Math.PI/2)):.84-(f-.37)*.14;
+      for(let k=0;k<=cols;k++){
+        const a=k/cols*Math.PI*2,flare=Math.pow(f,4),wave=Math.sin(a*6)*.11*flare;
+        pos.push(Math.cos(a)*(rad+wave),y+flare*Math.sin(a*6+.7)*.23,Math.sin(a)*(rad*.76+wave));
+        uv.push(k/cols,f);
+        if(j<rows&&k<cols){const n=j*(cols+1)+k;inds.push(n,n+1,n+cols+1,n+1,n+cols+2,n+cols+1);}
+      }
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(inds);geo.computeVertexNormals();return geo;
+  }
+  const ghostGeo=ghostBody(),ghosts=[];
+  for(const [i,idx] of [2,4,8,10,11].entries()){
+    const p=platforms[idx],g=groupAt(scene,p.x,p.top+1.65,p.z);
+    const cloth=mesh(ghostGeo,ghostCloth,0,0,0,g);
+    const rim=mesh(ghostGeo,ghostRim,0,0,0,g);rim.scale.set(1.055,1.015,1.055);
+    for(const s of [-1,1]){
+      ball(g,ghostEye,s*.29,.16,.625,.18,.25,.07);
+      ball(g,ghostShine,s*.29-.043,.23,.684,.042,.062,.018);
+    }
+    ball(g,ghostEye,0,-.42,.615,.16,.19,.05);
+    const arms=[];
+    for(const s of [-1,1]){
+      const arm=groupAt(g,s*.60,-.27,0);
+      ball(arm,ghostCloth,s*.46,-.20,.02,.65,.28,.31);
+      ball(arm,ghostCloth,s*.90,-.30,.08,.26,.21,.24);
+      arms.push({arm,s});
+    }
+    ghosts.push({group:g,arms,baseZ:p.z+(idx===11?1.8:0),baseY:p.top+1.58,amp:idx===11?5.5:6.85,center:idx===11?.3:0,period:3.6+i*.28,phase:.9+i*1.3,scale:1});
+  }
+  const checkpoint=platforms[6],last=platforms[12];
+  makeLabel('CHECKPOINT',scene,checkpoint.x,checkpoint.top+3.5,checkpoint.z,'#a3ffeb');
+  const exit=makePortal(scene,last.x,last.top+1.95,last.z-.50,1.85);
+  exit.ring.material.color.setHex(0xabf9e6);exit.ring.material.emissive.setHex(0x42cea7);
+  makeLabel('ESCAPE',scene,last.x,last.top+4.8,last.z-.5,'#bdffdc');
+  arch(scene,0,2.0,last.z-3.9,5.0,10,trim,.40);
+  block(scene,brickMat,-9,6,last.z-4,6.6,13,2.0);
+  block(scene,brickMat,9,6,last.z-4,6.6,13,2.0);
+  return {scene,platforms,ghosts,flames,mistMat,dust,dustSeeds,exit,
+    checkpoint:0,passed:0,grounded:0,horizontalVelocity:V(),verticalVelocity:0,
+    jumpBuffer:0,coyoteTime:.12,courseTime:0,invulnerable:0};
+}
+
+function hauntedResetPlatform(p){
+  p.phase='ready';p.age=0;p.solid=true;p.group.visible=true;
+  p.group.position.y=p.top;p.group.rotation.set(0,0,0);
+  if(p.fragile){
+    p.surface.color.setHex(0x9671bb);p.surface.emissive.setHex(0x512e8b);p.surface.emissiveIntensity=.40;
+    p.edgeMat.color.setHex(0xc394ff);p.edgeMat.emissive.setHex(0x8e4ee5);p.edgeMat.emissiveIntensity=.87;
+  }
+}
+function hauntedRespawn(reason=''){
+  const c=haunted,p=c.platforms[c.checkpoint];
+  resetMotion();
+  c.platforms.forEach(hauntedResetPlatform);
+  player.position.set(p.x,p.top+1.25,p.z);
+  c.horizontalVelocity.set(0,0,0);c.verticalVelocity=0;c.grounded=p.index;
+  c.coyoteTime=.12;c.jumpBuffer=0;c.invulnerable=1.15;c.passed=c.checkpoint;
+  $('score').textContent='Platforms: '+c.passed+' / 12';
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Haunted Gallery':'Checkpoint: Manor Entrance';
+  camera.position.copy(player.position.clone().add(V(0,5.7,12)));
+  if(reason){sound(190,75,.30,'triangle');announce(reason+' Back to your checkpoint!',1800);}
+}
+
+function enterHaunted(){
+  if(!haunted)haunted=createHaunted();
+  const c=haunted;
+  world='haunted';playing=true;
+  c.checkpoint=0;c.passed=0;c.courseTime=0;
+  c.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Haunted Hollow';
+  $('upButton').textContent='JUMP';$('downButton').style.display='none';
+  hauntedRespawn();
+  sound(240,600,.38,'triangle');
+  announce('DODGE THE GHOSTS! Purple platforms vanish after you land.',4200);
+}
+
+function tickHauntedPlatforms(c,dt){
+  for(const p of c.platforms){
+    if(!p.fragile||p.phase==='ready')continue;
+    p.age+=dt;
+    if(p.phase==='warning'){
+      const flicker=.45+.55*Math.abs(Math.sin(p.age*20));
+      p.surface.color.setHex(0xc88c89);p.surface.emissive.setHex(0xffa046);p.surface.emissiveIntensity=flicker*1.12;
+      p.edgeMat.color.setHex(0xffcc80);p.edgeMat.emissive.setHex(0xff9e36);p.edgeMat.emissiveIntensity=flicker*1.65;
+      if(p.age>=1.04){
+        p.phase='falling';p.age=0;p.solid=false;
+        if(c.grounded===p.index){c.grounded=-1;c.coyoteTime=.12;}
+      }
+    }else if(p.phase==='falling'){
+      p.group.position.y=p.top-p.age*p.age*17;
+      p.group.rotation.z=p.age*.44;
+      if(p.age>=.70){p.phase='gone';p.age=0;p.group.visible=false;}
+    }else if(p.phase==='gone'&&p.age>=2.0)hauntedResetPlatform(p);
+  }
+}
+
+function updateHaunted(dt,t){
+  const c=haunted;
+  c.mistMat.uniforms.time.value=t;
+  const dustPos=c.dust.geometry.attributes.position;
+  c.dustSeeds.forEach(([x,y,z,s],i)=>dustPos.setXYZ(i,x+Math.sin(t*.31+i)*.5,.4+((y+t*s)%15),z+Math.cos(t*.23+i)*.6));
+  dustPos.needsUpdate=true;
+  c.flames.forEach(f=>{f.outer.scale.y=f.base*.42*(1+.13*Math.sin(t*8+f.phase));});
+  animatePortal(c.exit,t);
+  if(!playing)return;
+  c.courseTime+=dt;
+  c.invulnerable=Math.max(0,c.invulnerable-dt);
+  for(const g of c.ghosts){
+    const p=g.group.position,angle=c.courseTime*Math.PI*2/g.period+g.phase;
+    p.set(g.center+g.amp*Math.sin(angle),g.baseY+Math.sin(angle*1.37)*.47,g.baseZ+Math.cos(angle)*.55);
+    g.group.rotation.y=Math.sin(angle)*.35;
+    g.group.rotation.z=Math.cos(angle)*.07;
+    g.arms.forEach(({arm,s})=>{arm.rotation.z=s*(.10+Math.sin(angle*2)*.21);});
+  }
+
+  // Same responsive platform controls as Candy Land/Volcano, with a short jump
+  // buffer and coyote time to keep disappearing-platform timing forgiving.
+  const movement=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
+  const moving=movement.lengthSq()>0;
+  if(moving)movement.normalize();
+  c.horizontalVelocity.lerp(movement.multiplyScalar(7.7),1-Math.exp(-dt*18));
+  if(!moving&&c.horizontalVelocity.length()<.08)c.horizontalVelocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.12;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  // Apply an immediate jump before the platform's collapse timer advances.
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=10.5;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;
+    sound(190,460,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  tickHauntedPlatforms(c,dt);
+  const oldFeet=player.position.y-1.25;
+  c.verticalVelocity-=17*dt;
+  player.position.addScaledVector(c.horizontalVelocity,dt);
+  player.position.y+=c.verticalVelocity*dt;
+  c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    const newFeet=player.position.y-1.25;
+    let landing=null;
+    for(const p of c.platforms){
+      if(p.solid&&oldFeet>=p.top-.10&&newFeet<=p.top&&Math.abs(player.position.x-p.x)<=p.w*.5&&Math.abs(player.position.z-p.z)<=p.d*.5){
+        if(!landing||p.top>landing.top)landing=p;
+      }
+    }
+    if(landing){
+      player.position.y=landing.top+1.25;c.verticalVelocity=0;c.grounded=landing.index;c.coyoteTime=.12;
+      if(landing.fragile&&landing.phase==='ready'){
+        landing.phase='warning';landing.age=0;
+        sound(170,112,.14,'triangle');
+      }
+      if(landing.index>c.passed){c.passed=landing.index;$('score').textContent='Platforms: '+c.passed+' / 12';}
+      if(landing.index===6&&c.checkpoint!==6){
+        c.checkpoint=6;$('checkpoint').textContent='Checkpoint: Haunted Gallery';
+        announce('HAUNTED CHECKPOINT SAVED!',2200);sound(450,1250,.37);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=10.5;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(190,460,.16,'triangle');}
+    }
+  }
+  if(player.position.y-1.25<.20||Math.abs(player.position.x)>13||player.position.z>13||player.position.z<-84){
+    hauntedRespawn('You fell into the mist!');return;
+  }
+  if(c.invulnerable<=0){
+    for(const g of c.ghosts){
+      const p=g.group.position;
+      if(Math.hypot(player.position.x-p.x,player.position.z-p.z)<1.26&&Math.abs(player.position.y-p.y)<1.43){
+        hauntedRespawn('A ghost caught you!');return;
+      }
+    }
+  }
+  faceDirection(c.horizontalVelocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.12:(moving?-.12:0),1-Math.exp(-dt*14));body.rotation.z=0;
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.75:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.30:(moving?-Math.sin(phase)*.80:0);
+    l.arm.rotation.z=l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===12&&player.position.distanceTo(c.exit.group.position)<2.65){
+    playing=false;
+    announce('HAUNTED HOLLOW COMPLETE!',2400);
+    sound(360,1200,.40,'triangle');
+    completionTimer=setTimeout(()=>{
+      $('menuTitle').textContent='Six Worlds Complete!';
+      $('instructions').textContent='You escaped Haunted Hollow and completed all six worlds!';
+      $('controlText').textContent='More adventures coming soon.';
+      $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
+    },2400);
+    return;
+  }
+  followCamera(dt,V(0,5.7,12),4);
 }
 
  camera.position.set(0,9,15);
@@ -4078,6 +4564,8 @@ function animate(){
     updateVolcano(dt,t);
   }else if(world==='dino'){
     updateDino(dt,t);
+  }else if(world==='haunted'){
+    updateHaunted(dt,t);
   }
 
   renderer.render(
@@ -4087,7 +4575,8 @@ function animate(){
     candy.scene:
     world==='space'?
     space.scene:
-    world==='volcano'?volcano.scene:dino.scene,
+    world==='volcano'?volcano.scene:
+    world==='dino'?dino.scene:haunted.scene,
     camera
   );
 }
