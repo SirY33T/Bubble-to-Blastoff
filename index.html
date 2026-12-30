@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,7 +32,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <h2 id="worldName">Bubble Reef</h2>
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 0.7</div>
+  <div id="version">Version 0.8</div>
 </div>
 
 <div id="message"></div>
@@ -64,7 +63,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 0.7</small>
+  <small>Version 0.8</small>
 </div>
 
 <script type="module">
@@ -107,13 +106,11 @@ const materialCache=new Map();
 
 function mat(color,emissive=0x000000){
   const key=color+':'+emissive;
-
   if(!materialCache.has(key)){
     materialCache.set(key,new THREE.MeshStandardMaterial({
       color,emissive,roughness:.65
     }));
   }
-
   return materialCache.get(key);
 }
 
@@ -1469,7 +1466,7 @@ function createSpace(){
 
   const exit=makePortal(scene,0,3,-94,2.5);
 
-  makeLabel('FINISH',scene,0,6.5,-94,'#ffe684');
+  makeLabel('VOLCANO',scene,0,6.5,-94,'#ffe684');
 
   // ========================================
   // VERSION 0.7 PLAYER-ACTIVATED METEORS
@@ -1541,7 +1538,7 @@ function createSpace(){
   });
 
   // ========================================
-  // NEW LASER OBSTACLES
+  // LASER OBSTACLES
   // ========================================
 
   const lasers=[];
@@ -1664,6 +1661,7 @@ function createSpace(){
 let world='reef';
 let candy=null;
 let space=null;
+let volcano=null;
 let playing=false;
 let count=0;
 let invulnerable=0;
@@ -1724,6 +1722,7 @@ function clearKeys(){
 
   if(candy)candy.jumpBuffer=0;
   if(space)space.jumpBuffer=0;
+  if(volcano)volcano.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2039,6 +2038,10 @@ function pressKey(key){
 
     if(world==='space'&&space){
       space.jumpBuffer=.16;
+    }
+
+    if(world==='volcano'&&volcano){
+      volcano.jumpBuffer=.16;
     }
   }
 
@@ -2436,9 +2439,7 @@ function updateReef(dt,t){
     }
   });
 
-  // NEW AUTOMATIC POSITION-BASED CHECKPOINT.
-  // It activates at the middle of the course,
-  // regardless of how many rings were collected.
+  // Automatic position-based checkpoint.
 
   if(!reefCheckpointSaved&&player.position.z<=-60){
 
@@ -3189,34 +3190,789 @@ function updateSpace(dt,t){
     sound(440,1000,.35);
   }
 
-  // Final portal.
+  // Transition to Volcano Valley.
 
   if(
     c.passed===6&&
     player.position.distanceTo(c.exit.group.position)<3.1
   ){
 
+    enterVolcano();
+
+    return;
+  }
+
+  followCamera(dt,V(0,5.7,13),5);
+}
+
+// ========================================
+// WORLD 4: VOLCANO VALLEY
+// ========================================
+
+function createVolcano(){
+
+  const scene=new THREE.Scene();
+
+  scene.background=new THREE.Color(0x3c171a);
+  scene.fog=new THREE.FogExp2(0x3c171a,.018);
+
+  scene.add(new THREE.HemisphereLight(
+    0xffc9a5,0x7e2613,2.1
+  ));
+
+  const sun=new THREE.DirectionalLight(0xffd2aa,2.5);
+
+  sun.position.set(-20,35,15);
+
+  scene.add(sun);
+
+  const glow=new THREE.PointLight(0xff4c05,95,45);
+
+  glow.position.set(0,5,-30);
+
+  scene.add(glow);
+
+  // ========================================
+  // ANIMATED FLOWING LAVA
+  // ========================================
+
+  const lavaMat=new THREE.ShaderMaterial({
+
+    uniforms:{
+      time:{value:0}
+    },
+
+    vertexShader:`
+      varying vec2 vPos;
+
+      void main(){
+
+        vPos=position.xy;
+
+        gl_Position=
+          projectionMatrix*
+          modelViewMatrix*
+          vec4(position,1.0);
+      }
+    `,
+
+    fragmentShader:`
+      precision mediump float;
+
+      varying vec2 vPos;
+
+      uniform float time;
+
+      void main(){
+
+        vec2 p=vPos*.17;
+
+        float a=sin(
+          p.x*1.7+
+          sin(p.y*1.3-time*.45)*2.0+
+          time*.35
+        );
+
+        float b=sin(
+          p.y*2.6+
+          sin(p.x*.8+time*.3)*1.6-
+          time*.22
+        );
+
+        float c=sin(
+          p.x*4.2+
+          p.y*3.4+
+          time*.6
+        )*.15;
+
+        float vein=
+          1.0-smoothstep(.08,.47,abs(a+b+c));
+
+        vec3 color=mix(
+          vec3(.29,.035,.013),
+          vec3(1.0,.30,.025),
+          vein
+        );
+
+        color=mix(
+          color,
+          vec3(1.0,.85,.27),
+          pow(vein,8.0)*.85
+        );
+
+        gl_FragColor=vec4(color,1.0);
+      }
+    `
+  });
+
+  const lava=mesh(
+    new THREE.PlaneGeometry(180,210),
+    lavaMat,
+    0,0,-45,scene
+  );
+
+  lava.rotation.x=-Math.PI/2;
+
+  // ========================================
+  // VOLCANIC ROCK PLATFORMS
+  // ========================================
+
+  // Each entry contains:
+  // X position, platform height, Z position,
+  // platform width, platform depth.
+
+  const layout=[
+    [0,2.5,5,9,8],
+    [0,2.5,-4,7,6],
+    [2.5,3,-13,7,6.5],
+    [-2,3.5,-22,7,6.5],
+    [0,3.3,-31,9,8],
+    [3,3.7,-40,7.5,6.5],
+    [-1.5,4.2,-49,7,6.5],
+    [0,4.6,-58,7.5,6.5],
+    [0,4.5,-67,10,9]
+  ];
+
+  const rockGeo=new THREE.DodecahedronGeometry(1,0);
+
+  const platforms=layout.map(([x,top,z,w,d],index)=>{
+
+    const p={
+      x,top,z,w,d,index,circle:false
+    };
+
+    box(
+      w,top+.65,d,
+      0x353239,
+      x,(top-.65)/2,z,scene
+    );
+
+    box(
+      w,.24,d,
+      0x66605e,
+      x,top-.12,z,scene
+    );
+
+    // Rough volcanic rocks along the platform sides.
+
+    for(let i=0;i<9;i++){
+
+      const side=i%2===0?-1:1;
+
+      const r=mesh(
+        rockGeo,
+        mat(i%3===0?0x4b4140:0x29282b),
+        x+side*(w/2-.25),
+        random(.25,top-.55),
+        z+random(-d/2+.6,d/2-.6),
+        scene
+      );
+
+      r.scale.set(
+        random(.45,.85),
+        random(.4,.85),
+        random(.6,1.1)
+      );
+
+      r.rotation.set(
+        random(0,2),
+        random(0,3),
+        random(0,2)
+      );
+    }
+
+    // Glowing platform edges.
+
+    for(const side of [-1,1]){
+
+      mesh(
+        new THREE.BoxGeometry(w*.9,.09,.08),
+        mat(0xff6130,0x9c1900),
+        x,
+        top-.28,
+        z+side*(d/2-.04),
+        scene
+      );
+    }
+
+    return p;
+  });
+
+  // ========================================
+  // VOLCANIC CLIFFS
+  // ========================================
+
+  for(const side of [-1,1]){
+
+    for(let i=0;i<24;i++){
+
+      const x=side*random(15,29);
+      const z=11-i*4.6;
+      const height=random(7,19);
+      const r=random(2.2,5.6);
+
+      const cliff=mesh(
+        new THREE.CylinderGeometry(
+          r*.65,r,height,6
+        ),
+        mat(i%3===0?0x54413c:0x322a2e),
+        x,height/2-1,z,
+        scene
+      );
+
+      cliff.rotation.y=random(0,Math.PI);
+    }
+  }
+
+  // ========================================
+  // VOLCANO AND GLOWING CRATER
+  // ========================================
+
+  const cone=mesh(
+    new THREE.CylinderGeometry(
+      4,22,29,14,1,true
+    ),
+    new THREE.MeshStandardMaterial({
+      color:0x372729,
+      roughness:1,
+      side:THREE.DoubleSide
+    }),
+    0,12,-104,scene
+  );
+
+  cone.rotation.y=.2;
+
+  mesh(
+    new THREE.CylinderGeometry(3.9,3.9,.3,24),
+    mat(0xff6717,0xff3900),
+    0,26.3,-104,scene
+  );
+
+  // Lava flowing down the side of the volcano.
+
+  for(let i=0;i<6;i++){
+
+    const a=i*Math.PI/3;
+
+    const flow=box(
+      .65,17,.18,
+      0xff4310,
+      Math.cos(a)*12,
+      13,
+      -104+Math.sin(a)*12,
+      scene
+    );
+
+    flow.material=mat(0xff5920,0xb92b00);
+
+    flow.rotation.z=-Math.cos(a)*.55;
+
+    flow.rotation.x=Math.sin(a)*.55;
+  }
+
+  // Rising smoke.
+
+  const smoke=[];
+
+  const smokeMat=new THREE.MeshBasicMaterial({
+    color:0x594348,
+    transparent:true,
+    opacity:.23,
+    depthWrite:false
+  });
+
+  for(let i=0;i<12;i++){
+
+    const puff=mesh(
+      sphereGeometry,
+      smokeMat,
+      0,28,-104,scene
+    );
+
+    smoke.push(puff);
+  }
+
+  // Decorative floating embers.
+
+  const n=mobile?80:150;
+
+  const emberPositions=new Float32Array(n*3);
+
+  const emberSeeds=[];
+
+  for(let i=0;i<n;i++){
+
+    emberSeeds.push([
+      random(-16,16),
+      random(0,17),
+      random(-92,12),
+      random(.6,1.9)
+    ]);
+  }
+
+  const emberGeo=new THREE.BufferGeometry();
+
+  emberGeo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(emberPositions,3)
+  );
+
+  const embers=new THREE.Points(
+    emberGeo,
+    new THREE.PointsMaterial({
+      color:0xff9c45,
+      size:.13,
+      transparent:true,
+      opacity:.78,
+      depthWrite:false
+    })
+  );
+
+  embers.frustumCulled=false;
+
+  scene.add(embers);
+
+  // ========================================
+  // VOLCANO MIDWAY CHECKPOINT
+  // ========================================
+
+  const mid=platforms[4];
+
+  const last=platforms[8];
+
+  const marker=mesh(
+    new THREE.TorusGeometry(2.2,.12,10,48),
+    mat(0x40ffaf,0x13b967),
+    mid.x,mid.top+.08,mid.z,scene
+  );
+
+  marker.rotation.x=-Math.PI/2;
+
+  const label=makeLabel(
+    'CHECKPOINT',
+    scene,
+    mid.x,
+    mid.top+3.3,
+    mid.z,
+    '#6bffad'
+  );
+
+  // Final golden portal.
+
+  const exit=makePortal(
+    scene,
+    last.x,
+    last.top+2.3,
+    last.z-1.5,
+    2.25
+  );
+
+  makeLabel(
+    'FINISH',
+    scene,
+    last.x,
+    last.top+5.2,
+    last.z-1.5,
+    '#ffe684'
+  );
+
+  return {
+
+    scene,
+    lavaMat,
+    smoke,
+    embers,
+    emberSeeds,
+    marker,
+    label,
+    platforms,
+    exit,
+
+    checkpoint:0,
+    passed:0,
+    grounded:0,
+
+    horizontalVelocity:V(),
+    verticalVelocity:0,
+
+    coyoteTime:.12,
+    jumpBuffer:0
+  };
+}
+
+// ========================================
+// ENTER VOLCANO VALLEY
+// ========================================
+
+function enterVolcano(){
+
+  if(!volcano)volcano=createVolcano();
+
+  world='volcano';
+
+  playing=true;
+
+  const c=volcano;
+
+  c.checkpoint=0;
+  c.passed=0;
+
+  c.marker.material.color.setHex(0x40ffaf);
+
+  c.scene.add(player);
+
+  helmet.visible=false;
+  tank.visible=false;
+
+  if(space)space.gear.visible=false;
+
+  limbs.forEach(limb=>{
+
+    limb.foot.scale.z=1;
+  });
+
+  $('worldName').textContent='Volcano Valley';
+
+  $('score').textContent='Rock Platforms: 0 / 8';
+
+  $('checkpoint').textContent=
+    'Checkpoint: Volcano Start';
+
+  $('upButton').textContent='JUMP';
+
+  $('downButton').style.display='none';
+
+  volcanoRespawn(false);
+
+  sound(240,850,.5,'triangle');
+
+  announce('JUMP ACROSS THE LAVA!',2800);
+}
+
+// ========================================
+// VOLCANO RESPAWN
+// ========================================
+
+function volcanoRespawn(showMessage=true){
+
+  const c=volcano;
+
+  const p=c.platforms[c.checkpoint];
+
+  resetMotion();
+
+  player.position.set(
+    p.x,
+    p.top+1.25,
+    p.z
+  );
+
+  c.horizontalVelocity.set(0,0,0);
+
+  c.verticalVelocity=0;
+
+  c.grounded=p.index;
+
+  c.coyoteTime=.12;
+
+  c.jumpBuffer=0;
+
+  c.passed=c.checkpoint;
+
+  $('score').textContent=
+    'Rock Platforms: '+c.passed+' / 8';
+
+  camera.position.copy(
+    player.position.clone().add(V(0,5.7,12))
+  );
+
+  if(showMessage){
+
+    sound(230,70,.35,'triangle');
+
+    announce(
+      'Lava! Back to your checkpoint.',
+      1900
+    );
+  }
+}
+
+// ========================================
+// VOLCANO VALLEY GAME LOOP
+// ========================================
+
+function updateVolcano(dt,t){
+
+  const c=volcano;
+
+  // Animated lava.
+
+  c.lavaMat.uniforms.time.value=t;
+
+  // Rising volcanic smoke.
+
+  c.smoke.forEach((p,i)=>{
+
+    const age=(t*.19+i/12)%1;
+
+    p.position.set(
+      Math.sin(i*2+t*.4)*2+age*7,
+      27+age*20,
+      -104+Math.cos(i)*2
+    );
+
+    p.scale.setScalar(1.5+age*5);
+  });
+
+  // Floating embers.
+
+  const pos=c.embers.geometry.attributes.position;
+
+  c.emberSeeds.forEach(([x,y,z,speed],i)=>{
+
+    pos.setXYZ(
+      i,
+      x+Math.sin(t*.5+i)*1.1,
+      (y+t*speed)%17,
+      z+Math.cos(t*.4+i)*.8
+    );
+  });
+
+  pos.needsUpdate=true;
+
+  c.label.material.opacity=clamp(
+    (player.position.distanceTo(c.label.position)-2.5)/4,
+    .05,1
+  );
+
+  animatePortal(c.exit,t);
+
+  if(!playing)return;
+
+  // Normal walking movement.
+
+  const move=V(
+    (keys.d?1:0)-(keys.a?1:0),
+    0,
+    (keys.s?1:0)-(keys.w?1:0)
+  );
+
+  const moving=move.lengthSq()>0;
+
+  if(moving)move.normalize();
+
+  c.horizontalVelocity.lerp(
+    move.multiplyScalar(7.5),
+    1-Math.exp(-dt*18)
+  );
+
+  if(!moving&&c.horizontalVelocity.length()<.08){
+
+    c.horizontalVelocity.set(0,0,0);
+  }
+
+  // Responsive jump controls.
+
+  if(c.grounded>=0){
+
+    c.coyoteTime=.12;
+
+  }else{
+
+    c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  }
+
+  if(
+    c.jumpBuffer>0&&
+    (c.grounded>=0||c.coyoteTime>0)
+  ){
+
+    c.verticalVelocity=10.2;
+
+    c.grounded=-1;
+
+    c.coyoteTime=0;
+
+    c.jumpBuffer=0;
+
+    sound(190,460,.18,'triangle');
+  }
+
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+
+  const oldFeet=player.position.y-1.25;
+
+  // Normal gravity.
+
+  c.verticalVelocity-=17*dt;
+
+  player.position.addScaledVector(
+    c.horizontalVelocity,dt
+  );
+
+  player.position.y+=c.verticalVelocity*dt;
+
+  c.grounded=-1;
+
+  // Rock platform collision detection.
+
+  if(c.verticalVelocity<=0){
+
+    const newFeet=player.position.y-1.25;
+
+    let landing=null;
+
+    for(const p of c.platforms){
+
+      if(
+        oldFeet>=p.top-.1&&
+        newFeet<=p.top&&
+        insidePlatform(
+          p,
+          player.position.x,
+          player.position.z
+        )
+      ){
+
+        if(!landing||p.top>landing.top){
+
+          landing=p;
+        }
+      }
+    }
+
+    if(landing){
+
+      player.position.y=landing.top+1.25;
+
+      c.verticalVelocity=0;
+
+      c.grounded=landing.index;
+
+      c.coyoteTime=.12;
+
+      // Update course progress.
+
+      if(landing.index>c.passed){
+
+        c.passed=landing.index;
+
+        $('score').textContent=
+          'Rock Platforms: '+c.passed+' / 8';
+      }
+
+      // Save the midway checkpoint.
+
+      if(
+        landing.index===4&&
+        c.checkpoint!==4
+      ){
+
+        c.checkpoint=4;
+
+        c.marker.material.color.setHex(0xaaffcf);
+
+        $('checkpoint').textContent=
+          'Checkpoint: Volcano Midway';
+
+        announce(
+          'VOLCANO CHECKPOINT SAVED!',
+          2100
+        );
+
+        sound(450,1300,.45);
+      }
+
+      // Allow a buffered jump on landing.
+
+      if(c.jumpBuffer>0){
+
+        c.verticalVelocity=10.2;
+
+        c.grounded=-1;
+
+        c.coyoteTime=0;
+
+        c.jumpBuffer=0;
+
+        sound(190,460,.18,'triangle');
+      }
+    }
+  }
+
+  // Touching lava immediately causes a respawn.
+
+  if(player.position.y-1.25<=.2){
+
+    volcanoRespawn();
+
+    return;
+  }
+
+  // Running and jumping animations.
+
+  faceDirection(c.horizontalVelocity,dt,12);
+
+  const airborne=c.grounded<0;
+
+  body.rotation.x=lerp(
+    body.rotation.x,
+    airborne?.12:(moving?-.12:0),
+    1-Math.exp(-dt*14)
+  );
+
+  body.rotation.z=0;
+
+  limbs.forEach(limb=>{
+
+    const phase=
+      t*11+(limb.side===1?Math.PI:0);
+
+    limb.arm.rotation.x=
+      airborne?
+      -.75:
+      (moving?Math.sin(phase)*.75:0);
+
+    limb.leg.rotation.x=
+      airborne?
+      limb.side*.3:
+      (moving?-Math.sin(phase)*.8:0);
+
+    limb.arm.rotation.z=limb.side*.1;
+
+    limb.leg.rotation.z=0;
+  });
+
+  // ========================================
+  // COMPLETE WORLD 4
+  // ========================================
+
+  if(
+    c.grounded===8&&
+    player.position.distanceTo(
+      c.exit.group.position
+    )<2.8
+  ){
+
     playing=false;
 
-    player.visible=true;
-
     $('checkpoint').textContent=
-      'Checkpoint: Meteor Run Complete';
+      'Checkpoint: Volcano Valley Complete';
 
     sound(450,1500,.65);
 
     clearTimeout(messageTimer);
 
     $('message').textContent=
-      'METEOR RUN COMPLETE!';
+      'VOLCANO VALLEY COMPLETE!';
 
     completionTimer=setTimeout(()=>{
 
       $('menuTitle').textContent=
-        'Three Worlds Complete!';
+        'Four Worlds Complete!';
 
       $('instructions').textContent=
-        'You completed Bubble Reef, Candy Land and Meteor Run!';
+        'You completed Bubble Reef, Candy Land, Meteor Run and Volcano Valley!';
 
       $('controlText').textContent=
         'More exciting worlds are coming soon.';
@@ -3232,7 +3988,11 @@ function updateSpace(dt,t){
     },2200);
   }
 
-  followCamera(dt,V(0,5.7,13),5);
+  followCamera(
+    dt,
+    V(0,5.7,12),
+    4
+  );
 }
 
 // ========================================
@@ -3260,6 +4020,10 @@ function animate(){
   }else if(world==='space'){
 
     updateSpace(dt,t);
+
+  }else if(world==='volcano'){
+
+    updateVolcano(dt,t);
   }
 
   renderer.render(
@@ -3267,7 +4031,9 @@ function animate(){
     reef:
     world==='candy'?
     candy.scene:
-    space.scene,
+    world==='space'?
+    space.scene:
+    volcano.scene,
     camera
   );
 }
