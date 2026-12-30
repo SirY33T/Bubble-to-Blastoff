@@ -1,11 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-<title>Bubble to Blastoff</title>
+<!doctype html><html><meta charset="utf-8"><title>Version 1.1 – Full index code</title><style>body{font:16px Arial;background:#18212b;color:white;padding:20px}button{padding:14px;font-size:18px}textarea{width:100%;height:75vh;box-sizing:border-box;margin-top:15px;font:13px monospace}</style><h1>Bubble to Blastoff – Version 1.1</h1><button onclick="const t=document.getElementById('code');t.select();try{if(document.execCommand('copy'))this.textContent='Copied!';else navigator.clipboard.writeText(t.value).then(()=>this.textContent='Copied!')}catch(e){}">Copy full code</button><textarea id="code" readonly spellcheck="false">&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;UTF-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no&quot;&gt;
+&lt;title&gt;Bubble to Blastoff&lt;/title&gt;
 
-<style>
+&lt;style&gt;
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#003550;color:white;font-family:Arial,sans-serif;touch-action:none;user-select:none}
 canvas{display:block}
@@ -23,67 +23,67 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
 .vertical{display:flex;flex-direction:column;gap:10px}
 #controls button{pointer-events:auto;background:#004c7099;padding:10px}
 @media(pointer:fine){#controls{display:none}}
-</style>
-</head>
+&lt;/style&gt;
+&lt;/head&gt;
 
-<body>
+&lt;body&gt;
 
-<div id="hud">
-  <h2 id="worldName">Bubble Reef</h2>
-  <div id="score">Bubble Rings: 0 / 10</div>
-  <div id="checkpoint">Checkpoint: Start</div>
-  <div id="version">Version 1.0</div>
-</div>
+&lt;div id=&quot;hud&quot;&gt;
+  &lt;h2 id=&quot;worldName&quot;&gt;Bubble Reef&lt;/h2&gt;
+  &lt;div id=&quot;score&quot;&gt;Bubble Rings: 0 / 10&lt;/div&gt;
+  &lt;div id=&quot;checkpoint&quot;&gt;Checkpoint: Start&lt;/div&gt;
+  &lt;div id=&quot;version&quot;&gt;Version 1.1&lt;/div&gt;
+&lt;/div&gt;
 
-<div id="message"></div>
+&lt;div id=&quot;message&quot;&gt;&lt;/div&gt;
 
-<div id="controls">
-  <div class="pad">
-    <span></span>
-    <button data-key="w">▲</button>
-    <span></span>
-    <button data-key="a">◀</button>
-    <button data-key="s">▼</button>
-    <button data-key="d">▶</button>
-  </div>
-  <div class="vertical">
-    <button id="upButton" data-key=" ">Swim Up</button>
-    <button id="downButton" data-key="shift">Dive</button>
-  </div>
-</div>
+&lt;div id=&quot;controls&quot;&gt;
+  &lt;div class=&quot;pad&quot;&gt;
+    &lt;span&gt;&lt;/span&gt;
+    &lt;button data-key=&quot;w&quot;&gt;▲&lt;/button&gt;
+    &lt;span&gt;&lt;/span&gt;
+    &lt;button data-key=&quot;a&quot;&gt;◀&lt;/button&gt;
+    &lt;button data-key=&quot;s&quot;&gt;▼&lt;/button&gt;
+    &lt;button data-key=&quot;d&quot;&gt;▶&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;vertical&quot;&gt;
+    &lt;button id=&quot;upButton&quot; data-key=&quot; &quot;&gt;Swim Up&lt;/button&gt;
+    &lt;button id=&quot;downButton&quot; data-key=&quot;shift&quot;&gt;Dive&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
 
-<div id="menu">
-  <h1>Bubble to Blastoff</h1>
-  <h2 id="menuTitle">World 1: Bubble Reef</h2>
-  <p id="instructions">Swim through all 10 bubble rings to unlock Candy Land!</p>
-  <p id="controlText">
-    WASD or arrow keys to move.<br>
-    Spacebar to rise. Shift to dive.<br>
+&lt;div id=&quot;menu&quot;&gt;
+  &lt;h1&gt;Bubble to Blastoff&lt;/h1&gt;
+  &lt;h2 id=&quot;menuTitle&quot;&gt;World 1: Bubble Reef&lt;/h2&gt;
+  &lt;p id=&quot;instructions&quot;&gt;Swim through all 10 bubble rings to unlock Candy Land!&lt;/p&gt;
+  &lt;p id=&quot;controlText&quot;&gt;
+    WASD or arrow keys to move.&lt;br&gt;
+    Spacebar to rise. Shift to dive.&lt;br&gt;
     Touch controls on mobile.
-  </p>
-  <button id="play" disabled>PLAY</button>
-  <p id="loading">Loading adventure...</p>
-  <small>Version 1.0</small>
-</div>
+  &lt;/p&gt;
+  &lt;button id=&quot;play&quot; disabled&gt;PLAY&lt;/button&gt;
+  &lt;p id=&quot;loading&quot;&gt;Loading adventure...&lt;/p&gt;
+  &lt;small&gt;Version 1.1&lt;/small&gt;
+&lt;/div&gt;
 
-<script type="module">
+&lt;script type=&quot;module&quot;&gt;
 
 async function initialize(){
 
 const THREE=await import(
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
+  &#x27;https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js&#x27;
 );
 
-const mobile=matchMedia('(pointer:coarse)').matches;
-const $=id=>document.getElementById(id);
-const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
-const random=(a,b)=>a+Math.random()*(b-a);
+const mobile=matchMedia(&#x27;(pointer:coarse)&#x27;).matches;
+const $=id=&gt;document.getElementById(id);
+const V=(x=0,y=0,z=0)=&gt;new THREE.Vector3(x,y,z);
+const random=(a,b)=&gt;a+Math.random()*(b-a);
 const clamp=THREE.MathUtils.clamp;
 const lerp=THREE.MathUtils.lerp;
 
 const renderer=new THREE.WebGLRenderer({
   antialias:!mobile,
-  powerPreference:'high-performance'
+  powerPreference:&#x27;high-performance&#x27;
 });
 
 renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.25:1.75));
@@ -105,7 +105,7 @@ reef.fog=new THREE.FogExp2(0x07577d,.017);
 const materialCache=new Map();
 
 function mat(color,emissive=0x000000){
-  const key=color+':'+emissive;
+  const key=color+&#x27;:&#x27;+emissive;
 
   if(!materialCache.has(key)){
     materialCache.set(key,new THREE.MeshStandardMaterial({
@@ -184,15 +184,15 @@ reef.add(reefFill);
 
 function sandTexture(){
 
-  const canvas=document.createElement('canvas');
+  const canvas=document.createElement(&#x27;canvas&#x27;);
   canvas.width=512;
   canvas.height=512;
 
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext(&#x27;2d&#x27;);
   const image=ctx.createImageData(512,512);
 
-  for(let y=0;y<512;y++){
-    for(let x=0;x<512;x++){
+  for(let y=0;y&lt;512;y++){
+    for(let x=0;x&lt;512;x++){
 
       const i=(y*512+x)*4;
       const grain=random(-15,15);
@@ -206,14 +206,14 @@ function sandTexture(){
   }
 
   ctx.putImageData(image,0,0);
-  ctx.strokeStyle='rgba(205,255,239,0.13)';
+  ctx.strokeStyle=&#x27;rgba(205,255,239,0.13)&#x27;;
   ctx.lineWidth=2;
 
-  for(let j=0;j<32;j++){
+  for(let j=0;j&lt;32;j++){
 
     ctx.beginPath();
 
-    for(let x=0;x<=512;x+=5){
+    for(let x=0;x&lt;=512;x+=5){
 
       const y=j*16+
         Math.sin(x*.035+j*1.7)*8+
@@ -241,7 +241,7 @@ floorGeometry.rotateX(-Math.PI/2);
 
 const floorPositions=floorGeometry.attributes.position;
 
-for(let i=0;i<floorPositions.count;i++){
+for(let i=0;i&lt;floorPositions.count;i++){
 
   const x=floorPositions.getX(i);
   const z=floorPositions.getZ(i);
@@ -285,7 +285,7 @@ const waterPositions=waterSurface.geometry.attributes.position;
 
 const lightBeams=[];
 
-for(let i=0;i<(mobile?8:15);i++){
+for(let i=0;i&lt;(mobile?8:15);i++){
 
   const beam=mesh(
     new THREE.CylinderGeometry(
@@ -332,10 +332,10 @@ function rock(x,y,z,sx,sy,sz){
   return object;
 }
 
-for(let i=0;i<(mobile?75:110);i++){
+for(let i=0;i&lt;(mobile?75:110);i++){
 
   const x=random(-43,43);
-  if(Math.abs(x)<9)continue;
+  if(Math.abs(x)&lt;9)continue;
 
   const size=random(.7,3.4);
 
@@ -345,7 +345,7 @@ for(let i=0;i<(mobile?75:110);i++){
   );
 }
 
-for(let i=0;i<26;i++){
+for(let i=0;i&lt;26;i++){
 
   rock(
     (i%2===0?-1:1)*random(32,46),
@@ -356,7 +356,7 @@ for(let i=0;i<26;i++){
 
 function createCave(x,z){
 
-  for(let i=0;i<=12;i++){
+  for(let i=0;i&lt;=12;i++){
 
     const a=i/12*Math.PI;
 
@@ -386,10 +386,10 @@ const coralColors=[
   0xffdc7a,0x9c6bde,0xf34c81
 ];
 
-for(let i=0;i<(mobile?32:52);i++){
+for(let i=0;i&lt;(mobile?32:52);i++){
 
   const x=random(-34,34);
-  if(Math.abs(x)<8)continue;
+  if(Math.abs(x)&lt;8)continue;
 
   const height=random(1.2,3.7);
   const color=coralColors[i%coralColors.length];
@@ -400,7 +400,7 @@ for(let i=0;i<(mobile?32:52);i++){
 
   const branches=mobile?4:6;
 
-  for(let j=0;j<branches;j++){
+  for(let j=0;j&lt;branches;j++){
 
     const a=j/branches*Math.PI*2+random(-.3,.3);
 
@@ -434,10 +434,10 @@ for(let i=0;i<(mobile?32:52);i++){
 
 // Tube sponges.
 
-for(let i=0;i<(mobile?22:38);i++){
+for(let i=0;i&lt;(mobile?22:38);i++){
 
   const x=random(-35,35);
-  if(Math.abs(x)<8)continue;
+  if(Math.abs(x)&lt;8)continue;
 
   const z=random(-175,10);
   const color=i%2===0?0xd792bc:0xffad58;
@@ -463,14 +463,14 @@ for(let i=0;i<(mobile?22:38);i++){
 
 const weeds=[];
 
-for(let i=0;i<(mobile?36:65);i++){
+for(let i=0;i&lt;(mobile?36:65);i++){
 
   const x=random(-35,35);
-  if(Math.abs(x)<7)continue;
+  if(Math.abs(x)&lt;7)continue;
 
   const group=groupAt(reef,x,0,random(-180,15));
 
-  for(let j=0;j<3;j++){
+  for(let j=0;j&lt;3;j++){
 
     const h=random(1.8,5);
     const w=random(.12,.27);
@@ -536,7 +536,7 @@ const fishColors=[
   [0xff7254,0xf5eee0]
 ];
 
-for(let i=0;i<(mobile?5:8);i++){
+for(let i=0;i&lt;(mobile?5:8);i++){
 
   const group=groupAt(reef,0,0,0);
 
@@ -549,7 +549,7 @@ for(let i=0;i<(mobile?5:8);i++){
   const members=[];
   const palette=fishColors[i%fishColors.length];
 
-  for(let j=0;j<(mobile?5:8);j++){
+  for(let j=0;j&lt;(mobile?5:8);j++){
 
     const member=makeFish(...palette);
 
@@ -578,7 +578,7 @@ for(let i=0;i<(mobile?5:8);i++){
 const particleCount=mobile?350:850;
 const particleArray=new Float32Array(particleCount*3);
 
-for(let i=0;i<particleCount;i++){
+for(let i=0;i&lt;particleCount;i++){
   particleArray[i*3]=random(-40,40);
   particleArray[i*3+1]=random(0,26);
   particleArray[i*3+2]=random(-180,15);
@@ -587,7 +587,7 @@ for(let i=0;i<particleCount;i++){
 const particleGeometry=new THREE.BufferGeometry();
 
 particleGeometry.setAttribute(
-  'position',new THREE.BufferAttribute(particleArray,3)
+  &#x27;position&#x27;,new THREE.BufferAttribute(particleArray,3)
 );
 
 const particles=new THREE.Points(
@@ -623,13 +623,13 @@ for(const x of [-.22,.22]){
 
 box(.13,.14,.06,0x111111,0,1.35,-.4,body);
 
-for(let i=0;i<5;i++){
+for(let i=0;i&lt;5;i++){
   box(.025,.14,.05,0x222222,-.22+i*.11,1.03,-.32,body);
 }
 
 box(.2,.9,.25,bone,0,.45,0,body);
 
-for(let i=0;i<4;i++){
+for(let i=0;i&lt;4;i++){
   box(.75,.11,.4,bone,0,.8-i*.17,0,body);
 }
 
@@ -674,7 +674,7 @@ const ringPositions=[
 
 const rings=[];
 
-ringPositions.forEach(p=>{
+ringPositions.forEach(p=&gt;{
 
   const group=groupAt(reef,...p);
 
@@ -687,7 +687,7 @@ ringPositions.forEach(p=>{
     0,0,0,group
   );
 
-  for(let j=0;j<18;j++){
+  for(let j=0;j&lt;18;j++){
 
     const a=j/18*Math.PI*2;
 
@@ -710,7 +710,7 @@ ringPositions.forEach(p=>{
 
 const jellyfish=[];
 
-for(let i=0;i<8;i++){
+for(let i=0;i&lt;8;i++){
 
   const jelly=groupAt(reef,0,0,0);
 
@@ -743,12 +743,12 @@ for(let i=0;i<8;i++){
 
   const tentacles=[];
 
-  for(let j=0;j<6;j++){
+  for(let j=0;j&lt;6;j++){
 
     const a=j/6*Math.PI*2;
     const points=[];
 
-    for(let k=0;k<7;k++){
+    for(let k=0;k&lt;7;k++){
 
       points.push(V(
         Math.sin(k*.8+j)*.09,
@@ -791,7 +791,7 @@ const bubbleMat=new THREE.MeshBasicMaterial({
 
 const bubbles=[];
 
-for(let i=0;i<100;i++){
+for(let i=0;i&lt;100;i++){
 
   const bubble=mesh(
     bubbleGeo,bubbleMat,
@@ -806,7 +806,7 @@ for(let i=0;i<100;i++){
 
 const trail=[];
 
-for(let i=0;i<48;i++){
+for(let i=0;i&lt;48;i++){
 
   const object=mesh(
     bubbleGeo,
@@ -851,7 +851,7 @@ function makePortal(parent,x,y,z,radius){
 
   const sparks=[];
 
-  for(let i=0;i<18;i++){
+  for(let i=0;i&lt;18;i++){
 
     sparks.push(mesh(
       new THREE.SphereGeometry(.09,8,6),
@@ -872,7 +872,7 @@ function animatePortal(portal,t){
   portal.ring.material.emissiveIntensity=
     2+Math.sin(t*2)*.45;
 
-  portal.sparks.forEach((spark,i)=>{
+  portal.sparks.forEach((spark,i)=&gt;{
 
     const a=t*.6+i/18*Math.PI*2;
     const r=portal.radius+.3+Math.sin(t*2+i)*.3;
@@ -883,19 +883,19 @@ function animatePortal(portal,t){
   });
 }
 
-function makeLabel(text,parent,x,y,z,color='#ffffff'){
+function makeLabel(text,parent,x,y,z,color=&#x27;#ffffff&#x27;){
 
-  const canvas=document.createElement('canvas');
+  const canvas=document.createElement(&#x27;canvas&#x27;);
   canvas.width=512;
   canvas.height=128;
 
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext(&#x27;2d&#x27;);
   ctx.clearRect(0,0,512,128);
-  ctx.font='bold 44px Arial';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  ctx.lineJoin='round';
-  ctx.strokeStyle='rgba(30,12,40,.9)';
+  ctx.font=&#x27;bold 44px Arial&#x27;;
+  ctx.textAlign=&#x27;center&#x27;;
+  ctx.textBaseline=&#x27;middle&#x27;;
+  ctx.lineJoin=&#x27;round&#x27;;
+  ctx.strokeStyle=&#x27;rgba(30,12,40,.9)&#x27;;
   ctx.lineWidth=6;
   ctx.strokeText(text,256,64,490);
   ctx.fillStyle=color;
@@ -937,7 +937,7 @@ const reefCheckpointRing=mesh(
 );
 
 const reefCheckpointLabel=makeLabel(
-  'CHECKPOINT',reef,0,13.3,-60,'#80ffc8'
+  &#x27;CHECKPOINT&#x27;,reef,0,13.3,-60,&#x27;#80ffc8&#x27;
 );
 
 reefCheckpointLabel.scale.set(5,1.25,1);
@@ -995,7 +995,7 @@ function createCandyLand(){
   box(25,3,240,0xf995d0,-35,0,-55,scene);
   box(25,3,240,0xf995d0,35,0,-55,scene);
 
-  for(let i=0;i<45;i++){
+  for(let i=0;i&lt;45;i++){
 
     const swirl=mesh(
       new THREE.TorusGeometry(random(.5,2),.07,6,24),
@@ -1013,7 +1013,7 @@ function createCandyLand(){
     0xff82ba,0xa68bff,0x76e5e2,0xfbc477,0xf78ea2
   ];
 
-  for(let i=0;i<24;i++){
+  for(let i=0;i&lt;24;i++){
 
     const r=random(5,12);
     const h=random(8,23);
@@ -1037,7 +1037,7 @@ function createCandyLand(){
     0xff306e,0xffbf18,0x854fff,0x23cfe0,0x7bdf42
   ];
 
-  for(let i=0;i<(mobile?18:32);i++){
+  for(let i=0;i&lt;(mobile?18:32);i++){
 
     const x=(i%2===0?-1:1)*random(24,42);
     const z=random(-130,15);
@@ -1056,7 +1056,7 @@ function createCandyLand(){
 
     const points=[];
 
-    for(let j=0;j<75;j++){
+    for(let j=0;j&lt;75;j++){
 
       const a=j/74*Math.PI*5;
       const r=j/74*1.3;
@@ -1078,7 +1078,7 @@ function createCandyLand(){
 
   // Candy canes.
 
-  for(let i=0;i<(mobile?12:22);i++){
+  for(let i=0;i&lt;(mobile?12:22);i++){
 
     const h=random(4,8);
 
@@ -1088,7 +1088,7 @@ function createCandyLand(){
 
     const points=[V(),V(0,h*.4,0),V(0,h*.8,0)];
 
-    for(let j=0;j<=20;j++){
+    for(let j=0;j&lt;=20;j++){
 
       const a=Math.PI-j/20*Math.PI;
 
@@ -1102,7 +1102,7 @@ function createCandyLand(){
     const segments=
       new THREE.CatmullRomCurve3(points).getPoints(24);
 
-    for(let j=0;j<segments.length-1;j++){
+    for(let j=0;j&lt;segments.length-1;j++){
 
       cylinderBetween(
         segments[j],segments[j+1],.24,.24,
@@ -1115,13 +1115,13 @@ function createCandyLand(){
 
   // Cotton candy clouds.
 
-  for(let i=0;i<18;i++){
+  for(let i=0;i&lt;18;i++){
 
     const cloud=groupAt(
       scene,random(-65,50),random(22,36),random(-160,20)
     );
 
-    for(let j=0;j<5;j++){
+    for(let j=0;j&lt;5;j++){
 
       const puff=sphere(
         random(1.5,3.5),
@@ -1148,7 +1148,7 @@ function createCandyLand(){
 
     const index=platforms.length;
     const group=groupAt(scene,x,top-.6,z);
-    const circle=type==='peppermint';
+    const circle=type===&#x27;peppermint&#x27;;
 
     let base;
 
@@ -1161,7 +1161,7 @@ function createCandyLand(){
 
       const stripes=groupAt(group,0,0,0);
 
-      for(let i=0;i<10;i++){
+      for(let i=0;i&lt;10;i++){
 
         const stripe=mesh(
           new THREE.CircleGeometry(w/2-.08,8,i*Math.PI/5,Math.PI/10),
@@ -1177,10 +1177,10 @@ function createCandyLand(){
 
       base=box(w,1.2,d,colors[type],0,0,0,group);
 
-      if(type==='chocolate'){
+      if(type===&#x27;chocolate&#x27;){
 
-        for(let ix=-1;ix<=1;ix++){
-          for(let iz=-1;iz<=1;iz++){
+        for(let ix=-1;ix&lt;=1;ix++){
+          for(let iz=-1;iz&lt;=1;iz++){
 
             box(
               w/3-.14,.10,d/3-.14,0xb87545,
@@ -1190,7 +1190,7 @@ function createCandyLand(){
         }
       }
 
-      if(type==='gummy'){
+      if(type===&#x27;gummy&#x27;){
 
         base.material=new THREE.MeshPhysicalMaterial({
           color:0x3fef70,emissive:0x156e32,
@@ -1201,20 +1201,20 @@ function createCandyLand(){
         springs.push(base);
 
         labels.push(
-          makeLabel('SUPER JUMP',scene,x,top+3.5,z,'#64ff83')
+          makeLabel(&#x27;SUPER JUMP&#x27;,scene,x,top+3.5,z,&#x27;#64ff83&#x27;)
         );
       }
 
-      if(type==='marshmallow'){
+      if(type===&#x27;marshmallow&#x27;){
 
         springs.push(base);
 
         labels.push(
-          makeLabel('BOUNCE',scene,x,top+3.5,z,'#ffbce8')
+          makeLabel(&#x27;BOUNCE&#x27;,scene,x,top+3.5,z,&#x27;#ffbce8&#x27;)
         );
       }
 
-      if(type==='icecream'){
+      if(type===&#x27;icecream&#x27;){
 
         base.material=base.material.clone();
         base.material.roughness=.08;
@@ -1222,7 +1222,7 @@ function createCandyLand(){
         box(w-.2,.12,d-.2,0xe6fbff,0,.64,0,group);
 
         labels.push(
-          makeLabel('SLIPPERY!',scene,x,top+3.5,z,'#a6efff')
+          makeLabel(&#x27;SLIPPERY!&#x27;,scene,x,top+3.5,z,&#x27;#a6efff&#x27;)
         );
       }
     }
@@ -1232,28 +1232,28 @@ function createCandyLand(){
 
   // Approved Candy Land course.
 
-  platform(0,2.6,5,9,8,'frosting');
-  platform(0,2.6,-4,7.5,7,'chocolate');
-  platform(3,3.1,-13,7,7,'marshmallow');
-  platform(-2,3.7,-22,8,7,'gummy');
-  platform(0,5.8,-32,8,7,'chocolate');
-  platform(4,5.4,-41,7.5,7.5,'peppermint');
-  platform(0,4.7,-50,9,8,'frosting');
-  platform(-4,4.7,-59,8,7,'gummy');
-  platform(0,7,-69,8,8,'icecream');
-  platform(3,6.5,-79,8,8,'peppermint');
-  platform(0,6,-89,8,8,'marshmallow');
-  platform(0,6,-99,10,8,'frosting');
+  platform(0,2.6,5,9,8,&#x27;frosting&#x27;);
+  platform(0,2.6,-4,7.5,7,&#x27;chocolate&#x27;);
+  platform(3,3.1,-13,7,7,&#x27;marshmallow&#x27;);
+  platform(-2,3.7,-22,8,7,&#x27;gummy&#x27;);
+  platform(0,5.8,-32,8,7,&#x27;chocolate&#x27;);
+  platform(4,5.4,-41,7.5,7.5,&#x27;peppermint&#x27;);
+  platform(0,4.7,-50,9,8,&#x27;frosting&#x27;);
+  platform(-4,4.7,-59,8,7,&#x27;gummy&#x27;);
+  platform(0,7,-69,8,8,&#x27;icecream&#x27;);
+  platform(3,6.5,-79,8,8,&#x27;peppermint&#x27;);
+  platform(0,6,-89,8,8,&#x27;marshmallow&#x27;);
+  platform(0,6,-99,10,8,&#x27;frosting&#x27;);
 
   labels.push(
-    makeLabel('CANDY LAND',scene,0,6.5,5,'#ffe684')
+    makeLabel(&#x27;CANDY LAND&#x27;,scene,0,6.5,5,&#x27;#ffe684&#x27;)
   );
 
   labels.push(
-    makeLabel('CHECKPOINT',scene,0,8.5,-50,'#ffe684')
+    makeLabel(&#x27;CHECKPOINT&#x27;,scene,0,8.5,-50,&#x27;#ffe684&#x27;)
   );
 
-  for(let i=1;i<=10;i++){
+  for(let i=1;i&lt;=10;i++){
 
     const p=platforms[i];
 
@@ -1294,7 +1294,7 @@ function createCandyLand(){
   const portal=makePortal(scene,0,8.3,-100,2.5);
 
   labels.push(
-    makeLabel('OUTER SPACE',scene,0,11.5,-100,'#ffefa4')
+    makeLabel(&#x27;OUTER SPACE&#x27;,scene,0,11.5,-100,&#x27;#ffefa4&#x27;)
   );
 
   return {
@@ -1334,7 +1334,7 @@ function createSpace(){
     (mobile?850:1800)*3
   );
 
-  for(let i=0;i<starPositions.length;i+=3){
+  for(let i=0;i&lt;starPositions.length;i+=3){
 
     starPositions[i]=random(-220,220);
     starPositions[i+1]=random(-75,190);
@@ -1344,7 +1344,7 @@ function createSpace(){
   const starGeo=new THREE.BufferGeometry();
 
   starGeo.setAttribute(
-    'position',
+    &#x27;position&#x27;,
     new THREE.BufferAttribute(starPositions,3)
   );
 
@@ -1402,7 +1402,7 @@ function createSpace(){
     0,-.6,-47,scene
   );
 
-  for(let i=0;i<14;i++){
+  for(let i=0;i&lt;14;i++){
 
     const z=6-i*8;
 
@@ -1429,7 +1429,7 @@ function createSpace(){
 
   // Decorative asteroids.
 
-  for(let i=0;i<(mobile?32:57);i++){
+  for(let i=0;i&lt;(mobile?32:57);i++){
 
     const r=mesh(
       rockGeometry,
@@ -1462,19 +1462,19 @@ function createSpace(){
     });
   }
 
-  makeLabel('METEOR RUN',scene,0,4.5,1,'#a8eaff');
+  makeLabel(&#x27;METEOR RUN&#x27;,scene,0,4.5,1,&#x27;#a8eaff&#x27;);
 
-  makeLabel('CHECKPOINT',scene,0,4,-43,'#a8ffe2');
+  makeLabel(&#x27;CHECKPOINT&#x27;,scene,0,4,-43,&#x27;#a8ffe2&#x27;);
 
   const exit=makePortal(scene,0,3,-94,2.5);
 
-  makeLabel('VOLCANO',scene,0,6.5,-94,'#ffe684');
+  makeLabel(&#x27;VOLCANO&#x27;,scene,0,6.5,-94,&#x27;#ffe684&#x27;);
 
   // ========================================
   // VERSION 0.7 PLAYER-ACTIVATED METEORS
   // ========================================
 
-  const lanes=[-10,-23,-35,-53,-65,-78].map((z,i)=>{
+  const lanes=[-10,-23,-35,-53,-65,-78].map((z,i)=&gt;{
 
     const warning=mesh(
       new THREE.PlaneGeometry(17.5,3.2),
@@ -1607,8 +1607,8 @@ function createSpace(){
     glow.visible=false;
 
     const label=makeLabel(
-      'LASER - JUMP OR WAIT',
-      scene,0,3,z,'#ff7777'
+      &#x27;LASER - JUMP OR WAIT&#x27;,
+      scene,0,3,z,&#x27;#ff7777&#x27;
     );
 
     lasers.push({
@@ -1660,7 +1660,7 @@ function createSpace(){
 // GAME STATE
 // ========================================
 
-let world='reef';
+let world=&#x27;reef&#x27;;
 let candy=null;
 let space=null;
 let volcano=null;
@@ -1682,16 +1682,16 @@ function announce(text,duration=1800){
 
   clearTimeout(messageTimer);
 
-  $('message').textContent=text;
+  $(&#x27;message&#x27;).textContent=text;
 
-  messageTimer=setTimeout(()=>{
-    $('message').textContent='';
+  messageTimer=setTimeout(()=&gt;{
+    $(&#x27;message&#x27;).textContent=&#x27;&#x27;;
   },duration);
 }
 
-function sound(start,end,duration,type='sine'){
+function sound(start,end,duration,type=&#x27;sine&#x27;){
 
-  if(!audio||audio.state!=='running')return;
+  if(!audio||audio.state!==&#x27;running&#x27;)return;
 
   const oscillator=audio.createOscillator();
   const gain=audio.createGain();
@@ -1720,7 +1720,7 @@ function sound(start,end,duration,type='sine'){
 
 function clearKeys(){
 
-  Object.keys(keys).forEach(k=>keys[k]=false);
+  Object.keys(keys).forEach(k=&gt;keys[k]=false);
 
   if(candy)candy.jumpBuffer=0;
   if(space)space.jumpBuffer=0;
@@ -1738,13 +1738,13 @@ function resetMotion(){
 
   clearKeys();
 
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
 
     limb.arm.rotation.set(0,0,0);
     limb.leg.rotation.set(0,0,0);
   });
 
-  trail.forEach(b=>{
+  trail.forEach(b=&gt;{
 
     b.life=0;
     b.mesh.visible=false;
@@ -1760,7 +1760,7 @@ function restart(){
   clearTimeout(completionTimer);
   clearTimeout(messageTimer);
 
-  world='reef';
+  world=&#x27;reef&#x27;;
   playing=true;
   count=0;
 
@@ -1776,32 +1776,32 @@ function restart(){
 
   if(space)space.gear.visible=false;
 
-  limbs.forEach(limb=>limb.foot.scale.z=1);
+  limbs.forEach(limb=&gt;limb.foot.scale.z=1);
 
   spawn.set(0,5,5);
 
-  rings.forEach(r=>{
+  rings.forEach(r=&gt;{
 
     r.collected=false;
     r.group.visible=true;
   });
 
-  $('worldName').textContent='Bubble Reef';
-  $('score').textContent='Bubble Rings: 0 / 10';
-  $('checkpoint').textContent='Checkpoint: Start';
+  $(&#x27;worldName&#x27;).textContent=&#x27;Bubble Reef&#x27;;
+  $(&#x27;score&#x27;).textContent=&#x27;Bubble Rings: 0 / 10&#x27;;
+  $(&#x27;checkpoint&#x27;).textContent=&#x27;Checkpoint: Start&#x27;;
 
-  $('upButton').textContent='Swim Up';
-  $('downButton').style.display='';
+  $(&#x27;upButton&#x27;).textContent=&#x27;Swim Up&#x27;;
+  $(&#x27;downButton&#x27;).style.display=&#x27;&#x27;;
 
-  $('menuTitle').textContent='World 1: Bubble Reef';
+  $(&#x27;menuTitle&#x27;).textContent=&#x27;World 1: Bubble Reef&#x27;;
 
-  $('instructions').textContent=
-    'Swim through all 10 bubble rings to unlock Candy Land!';
+  $(&#x27;instructions&#x27;).textContent=
+    &#x27;Swim through all 10 bubble rings to unlock Candy Land!&#x27;;
 
-  $('controlText').innerHTML=
-    'WASD or arrow keys to move.<br>Spacebar to rise. Shift to dive.<br>Touch controls on mobile.';
+  $(&#x27;controlText&#x27;).innerHTML=
+    &#x27;WASD or arrow keys to move.&lt;br&gt;Spacebar to rise. Shift to dive.&lt;br&gt;Touch controls on mobile.&#x27;;
 
-  $('menu').style.display='none';
+  $(&#x27;menu&#x27;).style.display=&#x27;none&#x27;;
 
   player.position.copy(spawn);
 
@@ -1813,7 +1813,7 @@ function restart(){
 
   invulnerable=2;
 
-  announce('Welcome to Bubble Reef!',2500);
+  announce(&#x27;Welcome to Bubble Reef!&#x27;,2500);
 }
 
 function reefRespawn(){
@@ -1828,12 +1828,12 @@ function reefRespawn(){
     spawn.clone().add(V(0,4,10))
   );
 
-  sound(220,70,.4,'triangle');
+  sound(220,70,.4,&#x27;triangle&#x27;);
 
   announce(
     reefCheckpointSaved?
-      'Back to your reef checkpoint!':
-      'Watch out! Try again!'
+      &#x27;Back to your reef checkpoint!&#x27;:
+      &#x27;Watch out! Try again!&#x27;
   );
 }
 
@@ -1841,13 +1841,13 @@ function enterCandyLand(){
 
   if(!candy)candy=createCandyLand();
 
-  world='candy';
+  world=&#x27;candy&#x27;;
   playing=true;
 
   candy.count=0;
   candy.checkpoint=0;
 
-  candy.candyRings.forEach(ring=>{
+  candy.candyRings.forEach(ring=&gt;{
 
     ring.collected=false;
     ring.mesh.visible=true;
@@ -1862,22 +1862,22 @@ function enterCandyLand(){
 
   if(space)space.gear.visible=false;
 
-  limbs.forEach(limb=>limb.foot.scale.z=.6);
+  limbs.forEach(limb=&gt;limb.foot.scale.z=.6);
 
-  $('worldName').textContent='Candy Land';
-  $('score').textContent='Candy Rings: 0 / 10';
+  $(&#x27;worldName&#x27;).textContent=&#x27;Candy Land&#x27;;
+  $(&#x27;score&#x27;).textContent=&#x27;Candy Rings: 0 / 10&#x27;;
 
-  $('checkpoint').textContent=
-    'Checkpoint: Candy Land Start';
+  $(&#x27;checkpoint&#x27;).textContent=
+    &#x27;Checkpoint: Candy Land Start&#x27;;
 
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  $(&#x27;upButton&#x27;).textContent=&#x27;JUMP&#x27;;
+  $(&#x27;downButton&#x27;).style.display=&#x27;none&#x27;;
 
   candyRespawn(false);
 
-  sound(250,1000,.5,'triangle');
+  sound(250,1000,.5,&#x27;triangle&#x27;);
 
-  announce('WELCOME TO CANDY LAND!',3000);
+  announce(&#x27;WELCOME TO CANDY LAND!&#x27;,3000);
 }
 
 function candyRespawn(showMessage=true){
@@ -1902,9 +1902,9 @@ function candyRespawn(showMessage=true){
 
   if(showMessage){
 
-    sound(220,75,.35,'triangle');
+    sound(220,75,.35,&#x27;triangle&#x27;);
 
-    announce('Back to your candy checkpoint!',1800);
+    announce(&#x27;Back to your candy checkpoint!&#x27;,1800);
   }
 }
 
@@ -1912,7 +1912,7 @@ function enterSpace(){
 
   if(!space)space=createSpace();
 
-  world='space';
+  world=&#x27;space&#x27;;
   playing=true;
 
   space.checkpoint=0;
@@ -1925,23 +1925,23 @@ function enterSpace(){
   tank.visible=false;
   space.gear.visible=true;
 
-  limbs.forEach(limb=>limb.foot.scale.z=.6);
+  limbs.forEach(limb=&gt;limb.foot.scale.z=.6);
 
-  $('worldName').textContent='Meteor Run';
-  $('score').textContent='Meteor Lanes: 0 / 6';
-  $('checkpoint').textContent='Checkpoint: Space Start';
+  $(&#x27;worldName&#x27;).textContent=&#x27;Meteor Run&#x27;;
+  $(&#x27;score&#x27;).textContent=&#x27;Meteor Lanes: 0 / 6&#x27;;
+  $(&#x27;checkpoint&#x27;).textContent=&#x27;Checkpoint: Space Start&#x27;;
 
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  $(&#x27;upButton&#x27;).textContent=&#x27;JUMP&#x27;;
+  $(&#x27;downButton&#x27;).style.display=&#x27;none&#x27;;
 
-  spaceRespawn('');
+  spaceRespawn(&#x27;&#x27;);
 
-  sound(200,800,.5,'triangle');
+  sound(200,800,.5,&#x27;triangle&#x27;);
 
-  announce('DODGE METEORS AND JUMP OVER LASERS!',3200);
+  announce(&#x27;DODGE METEORS AND JUMP OVER LASERS!&#x27;,3200);
 }
 
-function spaceRespawn(reason='Meteor hit!'){
+function spaceRespawn(reason=&#x27;Meteor hit!&#x27;){
 
   const c=space;
 
@@ -1960,17 +1960,17 @@ function spaceRespawn(reason='Meteor hit!'){
 
   // Restart meteor attacks ahead of the checkpoint.
 
-  c.lanes.forEach(lane=>{
+  c.lanes.forEach(lane=&gt;{
 
     lane.active=false;
     lane.age=0;
-    lane.finished=lane.z>player.position.z;
+    lane.finished=lane.z&gt;player.position.z;
 
     lane.warning.material.opacity=0;
     lane.meteor.visible=false;
   });
 
-  c.lasers.forEach(laser=>{
+  c.lasers.forEach(laser=&gt;{
 
     laser.beam.visible=false;
     laser.glow.visible=false;
@@ -1978,11 +1978,11 @@ function spaceRespawn(reason='Meteor hit!'){
   });
 
   c.passed=c.lanes.filter(
-    lane=>player.position.z<lane.z-2
+    lane=&gt;player.position.z&lt;lane.z-2
   ).length;
 
-  $('score').textContent=
-    'Meteor Lanes: '+c.passed+' / 6';
+  $(&#x27;score&#x27;).textContent=
+    &#x27;Meteor Lanes: &#x27;+c.passed+&#x27; / 6&#x27;;
 
   camera.position.copy(
     player.position.clone().add(V(0,5.7,13))
@@ -1990,13 +1990,13 @@ function spaceRespawn(reason='Meteor hit!'){
 
   if(reason){
 
-    sound(230,80,.32,'triangle');
+    sound(230,80,.32,&#x27;triangle&#x27;);
 
-    announce(reason+' Back to your checkpoint.',1800);
+    announce(reason+&#x27; Back to your checkpoint.&#x27;,1800);
   }
 }
 
-$('play').onclick=()=>{
+$(&#x27;play&#x27;).onclick=()=&gt;{
 
   try{
 
@@ -2008,7 +2008,7 @@ $('play').onclick=()=>{
       audio=new Audio();
     }
 
-    audio.resume().catch(()=>{});
+    audio.resume().catch(()=&gt;{});
 
   }catch(e){}
 
@@ -2022,26 +2022,26 @@ $('play').onclick=()=>{
 // ========================================
 
 const aliases={
-  arrowup:'w',
-  arrowdown:'s',
-  arrowleft:'a',
-  arrowright:'d'
+  arrowup:&#x27;w&#x27;,
+  arrowdown:&#x27;s&#x27;,
+  arrowleft:&#x27;a&#x27;,
+  arrowright:&#x27;d&#x27;
 };
 
-const validKeys=['w','a','s','d',' ','shift'];
+const validKeys=[&#x27;w&#x27;,&#x27;a&#x27;,&#x27;s&#x27;,&#x27;d&#x27;,&#x27; &#x27;,&#x27;shift&#x27;];
 
 function pressKey(key){
 
-  if(!keys[key]&&key===' '&&playing){
+  if(!keys[key]&amp;&amp;key===&#x27; &#x27;&amp;&amp;playing){
 
-    if(world==='candy'&&candy){
+    if(world===&#x27;candy&#x27;&amp;&amp;candy){
       candy.jumpBuffer=.16;
     }
 
-    if(world==='space'&&space){
+    if(world===&#x27;space&#x27;&amp;&amp;space){
       space.jumpBuffer=.16;
     }
-    if(world==='volcano'&&volcano){
+    if(world===&#x27;volcano&#x27;&amp;&amp;volcano){
       volcano.jumpBuffer=.16;
     }
   }
@@ -2049,7 +2049,7 @@ function pressKey(key){
   keys[key]=true;
 }
 
-window.addEventListener('keydown',e=>{
+window.addEventListener(&#x27;keydown&#x27;,e=&gt;{
 
   const key=e.key.toLowerCase();
   const mapped=aliases[key]||key;
@@ -2061,25 +2061,25 @@ window.addEventListener('keydown',e=>{
   }
 });
 
-window.addEventListener('keyup',e=>{
+window.addEventListener(&#x27;keyup&#x27;,e=&gt;{
 
   const key=e.key.toLowerCase();
 
   keys[aliases[key]||key]=false;
 });
 
-window.addEventListener('blur',clearKeys);
+window.addEventListener(&#x27;blur&#x27;,clearKeys);
 
-document.addEventListener('visibilitychange',()=>{
+document.addEventListener(&#x27;visibilitychange&#x27;,()=&gt;{
 
   if(document.hidden)clearKeys();
 });
 
-document.querySelectorAll('[data-key]').forEach(button=>{
+document.querySelectorAll(&#x27;[data-key]&#x27;).forEach(button=&gt;{
 
   const key=button.dataset.key;
 
-  button.addEventListener('pointerdown',e=>{
+  button.addEventListener(&#x27;pointerdown&#x27;,e=&gt;{
 
     e.preventDefault();
 
@@ -2087,19 +2087,19 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 
     pressKey(key);
 
-    button.style.background='#00aacc';
+    button.style.background=&#x27;#00aacc&#x27;;
   });
 
   function release(){
 
     keys[key]=false;
 
-    button.style.background='#004c7099';
+    button.style.background=&#x27;#004c7099&#x27;;
   }
 
-  button.addEventListener('pointerup',release);
-  button.addEventListener('pointercancel',release);
-  button.addEventListener('lostpointercapture',release);
+  button.addEventListener(&#x27;pointerup&#x27;,release);
+  button.addEventListener(&#x27;pointercancel&#x27;,release);
+  button.addEventListener(&#x27;lostpointercapture&#x27;,release);
 });
 
 // ========================================
@@ -2108,7 +2108,7 @@ document.querySelectorAll('[data-key]').forEach(button=>{
 
 function faceDirection(v,dt,response=10){
 
-  if(Math.hypot(v.x,v.z)<.15)return;
+  if(Math.hypot(v.x,v.z)&lt;.15)return;
 
   const angle=Math.atan2(-v.x,-v.z);
 
@@ -2144,27 +2144,27 @@ function passedThroughRing(ring){
   const newZ=player.position.z-center.z;
 
   const crossed=
-    (oldZ<=0&&newZ>=0)||(oldZ>=0&&newZ<=0);
+    (oldZ&lt;=0&amp;&amp;newZ&gt;=0)||(oldZ&gt;=0&amp;&amp;newZ&lt;=0);
 
-  if(crossed&&Math.abs(newZ-oldZ)>.0001){
+  if(crossed&amp;&amp;Math.abs(newZ-oldZ)&gt;.0001){
 
     const f=-oldZ/(newZ-oldZ);
 
     const x=lerp(previousPosition.x,player.position.x,f);
     const y=lerp(previousPosition.y,player.position.y,f);
 
-    if(Math.hypot(x-center.x,y-center.y)<=3.25){
+    if(Math.hypot(x-center.x,y-center.y)&lt;=3.25){
 
       return true;
     }
   }
 
   if(
-    Math.abs(player.position.z-center.z)<1.35&&
+    Math.abs(player.position.z-center.z)&lt;1.35&amp;&amp;
     Math.hypot(
       player.position.x-center.x,
       player.position.y-center.y
-    )<3.25
+    )&lt;3.25
   )return true;
 
   for(const point of [V(0,1.45,0),V(0,.55,0),V(0,-.65,0)]){
@@ -2172,8 +2172,8 @@ function passedThroughRing(ring){
     body.localToWorld(point);
 
     if(
-      Math.abs(point.z-center.z)<.9&&
-      Math.hypot(point.x-center.x,point.y-center.y)<3.1
+      Math.abs(point.z-center.z)&lt;.9&amp;&amp;
+      Math.hypot(point.x-center.x,point.y-center.y)&lt;3.1
     )return true;
   }
 
@@ -2186,7 +2186,7 @@ function passedThroughRing(ring){
 
 function updateReef(dt,t){
 
-  for(let i=0;i<waterPositions.count;i++){
+  for(let i=0;i&lt;waterPositions.count;i++){
 
     waterPositions.setZ(
       i,
@@ -2197,19 +2197,19 @@ function updateReef(dt,t){
 
   waterPositions.needsUpdate=true;
 
-  lightBeams.forEach((beam,i)=>{
+  lightBeams.forEach((beam,i)=&gt;{
 
     beam.material.opacity=.025+Math.sin(t*.5+i)*.012;
   });
 
-  weeds.forEach(weed=>{
+  weeds.forEach(weed=&gt;{
 
     weed.group.rotation.z=Math.sin(t*1.1+weed.phase)*.12;
 
     weed.group.rotation.x=Math.cos(t*.8+weed.phase)*.07;
   });
 
-  fishSchools.forEach(school=>{
+  fishSchools.forEach(school=&gt;{
 
     const a=t*.23+school.phase;
 
@@ -2223,7 +2223,7 @@ function updateReef(dt,t){
       -Math.cos(a)*5,Math.sin(a)*7
     );
 
-    school.members.forEach((member,j)=>{
+    school.members.forEach((member,j)=&gt;{
 
       member.tail.rotation.y=Math.sin(t*11+j)*.65;
 
@@ -2235,16 +2235,16 @@ function updateReef(dt,t){
   particles.position.y=Math.sin(t*.1)*.55;
   particles.position.x=Math.sin(t*.07)*.4;
 
-  bubbles.forEach((bubble,i)=>{
+  bubbles.forEach((bubble,i)=&gt;{
 
     bubble.position.y+=dt*(.5+(i%5)*.2);
 
     bubble.position.x+=Math.sin(t*1.5+i)*dt*.08;
 
-    if(bubble.position.y>26)bubble.position.y=0;
+    if(bubble.position.y&gt;26)bubble.position.y=0;
   });
 
-  jellyfish.forEach((j,i)=>{
+  jellyfish.forEach((j,i)=&gt;{
 
     j.mesh.position.x=j.base.x+Math.sin(t*.9+i)*4;
     j.mesh.position.y=j.base.y+Math.sin(t*1.5+i)*1.4;
@@ -2254,7 +2254,7 @@ function updateReef(dt,t){
     j.bell.scale.x=1+Math.sin(t*3+i)*.07;
     j.bell.scale.z=j.bell.scale.x;
 
-    j.tentacles.forEach((tentacle,k)=>{
+    j.tentacles.forEach((tentacle,k)=&gt;{
 
       tentacle.rotation.z=Math.sin(t*2+k+i)*.17;
 
@@ -2262,7 +2262,7 @@ function updateReef(dt,t){
     });
   });
 
-  rings.forEach((ring,i)=>{
+  rings.forEach((ring,i)=&gt;{
 
     ring.torus.material.emissiveIntensity=
       1.1+Math.sin(t*3+i)*.4;
@@ -2275,9 +2275,9 @@ function updateReef(dt,t){
   reefCheckpointRing.material.emissiveIntensity=
     1.8+Math.sin(t*3)*.5;
 
-  trail.forEach(b=>{
+  trail.forEach(b=&gt;{
 
-    if(b.life<=0)return;
+    if(b.life&lt;=0)return;
 
     b.life-=dt;
 
@@ -2286,7 +2286,7 @@ function updateReef(dt,t){
     b.mesh.material.opacity=
       Math.max(0,b.life/1.5)*.65;
 
-    if(b.life<=0)b.mesh.visible=false;
+    if(b.life&lt;=0)b.mesh.visible=false;
   });
 
   if(!playing){
@@ -2306,11 +2306,11 @@ function updateReef(dt,t){
 
   const move=V(
     (keys.d?1:0)-(keys.a?1:0),
-    (keys[' ']?1:0)-(keys.shift?1:0),
+    (keys[&#x27; &#x27;]?1:0)-(keys.shift?1:0),
     (keys.s?1:0)-(keys.w?1:0)
   );
 
-  const moving=move.lengthSq()>0;
+  const moving=move.lengthSq()&gt;0;
 
   if(moving)move.normalize();
 
@@ -2319,7 +2319,7 @@ function updateReef(dt,t){
     1-Math.exp(-dt*(moving?12:20))
   );
 
-  if(!moving&&velocity.length()<.08){
+  if(!moving&amp;&amp;velocity.length()&lt;.08){
 
     velocity.set(0,0,0);
   }
@@ -2340,7 +2340,7 @@ function updateReef(dt,t){
 
   let pitch=0;
 
-  if(velocity.length()>.15){
+  if(velocity.length()&gt;.15){
 
     pitch=-Math.PI/2+Math.atan2(
       velocity.y,horizontalSpeed
@@ -2353,7 +2353,7 @@ function updateReef(dt,t){
 
   body.rotation.z=Math.sin(t*4)*.055*swimBlend;
 
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
 
     const phase=t*5+
       (limb.side===1?Math.PI:0);
@@ -2375,7 +2375,7 @@ function updateReef(dt,t){
 
     trailTimer+=dt;
 
-    if(trailTimer>.09){
+    if(trailTimer&gt;.09){
 
       const b=trail[trailIndex];
 
@@ -2407,12 +2407,12 @@ function updateReef(dt,t){
     trailTimer=0;
   }
 
-  player.visible=invulnerable<=0||
+  player.visible=invulnerable&lt;=0||
     Math.floor(t*10)%2===0;
 
   player.updateMatrixWorld(true);
 
-  rings.forEach(ring=>{
+  rings.forEach(ring=&gt;{
 
     if(ring.collected)return;
 
@@ -2423,17 +2423,17 @@ function updateReef(dt,t){
 
       count++;
 
-      $('score').textContent=
-        'Bubble Rings: '+count+' / 10';
+      $(&#x27;score&#x27;).textContent=
+        &#x27;Bubble Rings: &#x27;+count+&#x27; / 10&#x27;;
 
       sound(450,900,.22);
 
-      announce('Bubble Ring! '+count+' / 10',1000);
+      announce(&#x27;Bubble Ring! &#x27;+count+&#x27; / 10&#x27;,1000);
 
       if(count===10){
 
         announce(
-          'All rings collected! Find the golden portal!',
+          &#x27;All rings collected! Find the golden portal!&#x27;,
           3500
         );
       }
@@ -2444,7 +2444,7 @@ function updateReef(dt,t){
   // It activates at the middle of the course,
   // regardless of how many rings were collected.
 
-  if(!reefCheckpointSaved&&player.position.z<=-60){
+  if(!reefCheckpointSaved&amp;&amp;player.position.z&lt;=-60){
 
     reefCheckpointSaved=true;
 
@@ -2454,21 +2454,21 @@ function updateReef(dt,t){
 
     reefCheckpointLabel.visible=false;
 
-    $('checkpoint').textContent=
-      'Checkpoint: Reef Midway Saved';
+    $(&#x27;checkpoint&#x27;).textContent=
+      &#x27;Checkpoint: Reef Midway Saved&#x27;;
 
     sound(500,1300,.55);
 
-    announce('REEF CHECKPOINT SAVED!',2500);
+    announce(&#x27;REEF CHECKPOINT SAVED!&#x27;,2500);
   }
 
   // Jellyfish collisions.
 
-  if(invulnerable<=0){
+  if(invulnerable&lt;=0){
 
     for(const j of jellyfish){
 
-      if(player.position.distanceTo(j.mesh.position)<1.45){
+      if(player.position.distanceTo(j.mesh.position)&lt;1.45){
 
         reefRespawn();
 
@@ -2479,7 +2479,7 @@ function updateReef(dt,t){
 
   // Transition to Candy Land.
 
-  if(player.position.distanceTo(reefPortal.group.position)<3.1){
+  if(player.position.distanceTo(reefPortal.group.position)&lt;3.1){
 
     if(count===10){
 
@@ -2487,9 +2487,9 @@ function updateReef(dt,t){
 
       return;
 
-    }else if(!$('message').textContent){
+    }else if(!$(&#x27;message&#x27;).textContent){
 
-      announce('Collect all 10 rings first!');
+      announce(&#x27;Collect all 10 rings first!&#x27;);
     }
   }
 
@@ -2505,16 +2505,16 @@ function insidePlatform(p,x,z){
   const dx=x-p.x;
   const dz=z-p.z;
 
-  if(p.circle)return Math.hypot(dx,dz)<p.w/2+.2;
+  if(p.circle)return Math.hypot(dx,dz)&lt;p.w/2+.2;
 
-  return Math.abs(dx)<p.w/2+.15&&
-    Math.abs(dz)<p.d/2+.15;
+  return Math.abs(dx)&lt;p.w/2+.15&amp;&amp;
+    Math.abs(dz)&lt;p.d/2+.15;
 }
 
 function collectCandyRing(index){
 
   const ring=candy.candyRings.find(
-    r=>r.platform===index
+    r=&gt;r.platform===index
   );
 
   if(!ring||ring.collected)return;
@@ -2524,13 +2524,13 @@ function collectCandyRing(index){
 
   candy.count++;
 
-  $('score').textContent=
-    'Candy Rings: '+candy.count+' / 10';
+  $(&#x27;score&#x27;).textContent=
+    &#x27;Candy Rings: &#x27;+candy.count+&#x27; / 10&#x27;;
 
-  sound(500,950,.18,'triangle');
+  sound(500,950,.18,&#x27;triangle&#x27;);
 
   announce(
-    'Candy Ring! '+candy.count+' / 10',
+    &#x27;Candy Ring! &#x27;+candy.count+&#x27; / 10&#x27;,
     1000
   );
 }
@@ -2544,25 +2544,25 @@ function launchCandyJump(c,platform){
 
   let power=NORMAL_JUMP;
 
-  if(platform.type==='marshmallow'){
+  if(platform.type===&#x27;marshmallow&#x27;){
 
     power=MARSHMALLOW_JUMP;
 
-    announce('MARSHMALLOW BOUNCE!',900);
+    announce(&#x27;MARSHMALLOW BOUNCE!&#x27;,900);
 
-    sound(250,650,.22,'triangle');
+    sound(250,650,.22,&#x27;triangle&#x27;);
 
-  }else if(platform.type==='gummy'){
+  }else if(platform.type===&#x27;gummy&#x27;){
 
     power=GUMMY_JUMP;
 
-    announce('SUPER GUMMY JUMP!',1000);
+    announce(&#x27;SUPER GUMMY JUMP!&#x27;,1000);
 
-    sound(180,1100,.35,'triangle');
+    sound(180,1100,.35,&#x27;triangle&#x27;);
 
   }else{
 
-    sound(240,420,.12,'triangle');
+    sound(240,420,.12,&#x27;triangle&#x27;);
   }
 
   c.verticalVelocity=power;
@@ -2573,7 +2573,7 @@ function launchCandyJump(c,platform){
 
   body.rotation.x=.12;
 
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
 
     limb.arm.rotation.x=-.75;
 
@@ -2590,7 +2590,7 @@ function updateCandy(dt,t){
   const c=candy;
   const positions=c.chocolate.geometry.attributes.position;
 
-  for(let i=0;i<positions.count;i++){
+  for(let i=0;i&lt;positions.count;i++){
 
     positions.setZ(
       i,
@@ -2601,20 +2601,20 @@ function updateCandy(dt,t){
 
   positions.needsUpdate=true;
 
-  c.rotating.forEach(object=>object.rotation.y+=dt*.5);
+  c.rotating.forEach(object=&gt;object.rotation.y+=dt*.5);
 
-  c.springs.forEach((object,i)=>{
+  c.springs.forEach((object,i)=&gt;{
 
     object.scale.y=1+Math.sin(t*3+i)*.035;
   });
 
-  c.clouds.forEach((cloud,i)=>{
+  c.clouds.forEach((cloud,i)=&gt;{
 
     cloud.mesh.position.x=
       cloud.startX+Math.sin(t*.08+i)*2.5;
   });
 
-  c.candyRings.forEach((ring,i)=>{
+  c.candyRings.forEach((ring,i)=&gt;{
 
     if(ring.collected)return;
 
@@ -2623,7 +2623,7 @@ function updateCandy(dt,t){
     ring.mesh.rotation.z=Math.sin(t+i)*.15;
   });
 
-  c.hazards.forEach(hazard=>{
+  c.hazards.forEach(hazard=&gt;{
 
     hazard.mesh.position.x=
       hazard.x+Math.sin(t*1.3+hazard.phase)*2;
@@ -2631,7 +2631,7 @@ function updateCandy(dt,t){
     hazard.mesh.rotation.y=t*1.4+hazard.phase;
   });
 
-  c.labels.forEach(label=>{
+  c.labels.forEach(label=&gt;{
 
     const distance=player.position.distanceTo(label.position);
 
@@ -2652,25 +2652,25 @@ function updateCandy(dt,t){
     (keys.s?1:0)-(keys.w?1:0)
   );
 
-  const moving=move.lengthSq()>0;
+  const moving=move.lengthSq()&gt;0;
 
   if(moving)move.normalize();
 
   const ground=c.platforms[c.grounded];
 
-  const slippery=ground&&ground.type==='icecream';
+  const slippery=ground&amp;&amp;ground.type===&#x27;icecream&#x27;;
 
   c.horizontalVelocity.lerp(
     move.multiplyScalar(slippery?8.5:7.5),
     1-Math.exp(-dt*(slippery?2.4:18))
   );
 
-  if(!moving&&!slippery&&c.horizontalVelocity.length()<.08){
+  if(!moving&amp;&amp;!slippery&amp;&amp;c.horizontalVelocity.length()&lt;.08){
 
     c.horizontalVelocity.set(0,0,0);
   }
 
-  if(c.grounded>=0){
+  if(c.grounded&gt;=0){
 
     c.lastGround=c.grounded;
 
@@ -2681,7 +2681,7 @@ function updateCandy(dt,t){
     c.coyoteTime=Math.max(0,c.coyoteTime-dt);
   }
 
-  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+  if(c.jumpBuffer&gt;0&amp;&amp;(c.grounded&gt;=0||c.coyoteTime&gt;0)){
 
     const jumpPlatform=c.platforms[c.lastGround];
 
@@ -2706,19 +2706,19 @@ function updateCandy(dt,t){
 
   c.grounded=-1;
 
-  if(c.verticalVelocity<=0){
+  if(c.verticalVelocity&lt;=0){
 
     let landing=null;
 
     for(const p of c.platforms){
 
       if(
-        oldFeet>=p.top-.10&&
-        newFeet<=p.top&&
+        oldFeet&gt;=p.top-.10&amp;&amp;
+        newFeet&lt;=p.top&amp;&amp;
         insidePlatform(p,player.position.x,player.position.z)
       ){
 
-        if(!landing||p.top>landing.top)landing=p;
+        if(!landing||p.top&gt;landing.top)landing=p;
       }
     }
 
@@ -2733,30 +2733,30 @@ function updateCandy(dt,t){
 
       collectCandyRing(landing.index);
 
-      if(landing.index===6&&c.checkpoint!==6){
+      if(landing.index===6&amp;&amp;c.checkpoint!==6){
 
         c.checkpoint=6;
 
-        $('checkpoint').textContent=
-          'Checkpoint: Candy Midway';
+        $(&#x27;checkpoint&#x27;).textContent=
+          &#x27;Checkpoint: Candy Midway&#x27;;
 
-        announce('CANDY CHECKPOINT SAVED!',2200);
+        announce(&#x27;CANDY CHECKPOINT SAVED!&#x27;,2200);
 
         sound(450,1300,.45);
       }
 
-      if(c.jumpBuffer>0){
+      if(c.jumpBuffer&gt;0){
 
         launchCandyJump(c,landing);
       }
     }
   }
 
-  c.candyRings.forEach(ring=>{
+  c.candyRings.forEach(ring=&gt;{
 
     if(
-      !ring.collected&&
-      player.position.distanceTo(ring.mesh.position)<1.8
+      !ring.collected&amp;&amp;
+      player.position.distanceTo(ring.mesh.position)&lt;1.8
     ){
 
       collectCandyRing(ring.platform);
@@ -2765,7 +2765,7 @@ function updateCandy(dt,t){
 
   faceDirection(c.horizontalVelocity,dt,12);
 
-  const airborne=c.grounded<0;
+  const airborne=c.grounded&lt;0;
 
   body.rotation.x=lerp(
     body.rotation.x,
@@ -2775,7 +2775,7 @@ function updateCandy(dt,t){
 
   body.rotation.z=0;
 
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
 
     const phase=t*11+(limb.side===1?Math.PI:0);
 
@@ -2795,21 +2795,21 @@ function updateCandy(dt,t){
     limb.leg.rotation.z=0;
   });
 
-  player.visible=c.invulnerable<=0||
+  player.visible=c.invulnerable&lt;=0||
     Math.floor(t*10)%2===0;
 
-  if(player.position.y<1.35){
+  if(player.position.y&lt;1.35){
 
     candyRespawn();
 
     return;
   }
 
-  if(c.invulnerable<=0){
+  if(c.invulnerable&lt;=0){
 
     for(const hazard of c.hazards){
 
-      if(player.position.distanceTo(hazard.mesh.position)<1.25){
+      if(player.position.distanceTo(hazard.mesh.position)&lt;1.25){
 
         candyRespawn();
 
@@ -2818,7 +2818,7 @@ function updateCandy(dt,t){
     }
   }
 
-  if(player.position.distanceTo(c.portal.group.position)<2.35){
+  if(player.position.distanceTo(c.portal.group.position)&lt;2.35){
 
     if(c.count===10){
 
@@ -2826,9 +2826,9 @@ function updateCandy(dt,t){
 
       return;
 
-    }else if(!$('message').textContent){
+    }else if(!$(&#x27;message&#x27;).textContent){
 
-      announce('Collect all 10 candy rings first!',1800);
+      announce(&#x27;Collect all 10 candy rings first!&#x27;,1800);
     }
   }
 
@@ -2850,16 +2850,16 @@ function updateMeteors(c,dt){
     // approaches the next lane.
 
     if(
-      !lane.active&&
-      !lane.finished&&
-      distanceAhead<=12&&
-      distanceAhead>0
+      !lane.active&amp;&amp;
+      !lane.finished&amp;&amp;
+      distanceAhead&lt;=12&amp;&amp;
+      distanceAhead&gt;0
     ){
 
       lane.active=true;
       lane.age=0;
 
-      sound(170,280,.25,'triangle');
+      sound(170,280,.25,&#x27;triangle&#x27;);
     }
 
     if(!lane.active){
@@ -2876,7 +2876,7 @@ function updateMeteors(c,dt){
 
     const travelDuration=1.5;
 
-    if(lane.age<warningDuration){
+    if(lane.age&lt;warningDuration){
 
       lane.meteor.visible=false;
 
@@ -2884,7 +2884,7 @@ function updateMeteors(c,dt){
         .3+Math.sin(lane.age*20)**2*.45;
 
     }else if(
-      lane.age<warningDuration+travelDuration
+      lane.age&lt;warningDuration+travelDuration
     ){
 
       const progress=clamp(
@@ -2915,9 +2915,9 @@ function updateMeteors(c,dt){
       // Repeat if the player is still waiting
       // near this meteor crossing.
 
-      if(lane.age>3.8){
+      if(lane.age&gt;3.8){
 
-        if(distanceAhead<-3){
+        if(distanceAhead&lt;-3){
 
           lane.finished=true;
           lane.active=false;
@@ -2946,9 +2946,9 @@ function updateLasers(c){
 
     const phase=(c.time+laser.offset)%4.6;
 
-    const warning=phase<.8;
+    const warning=phase&lt;.8;
 
-    const active=phase>=.8&&phase<2.8;
+    const active=phase&gt;=.8&amp;&amp;phase&lt;2.8;
 
     laser.active=active;
 
@@ -3000,7 +3000,7 @@ function updateSpace(dt,t){
     (keys.s?1:0)-(keys.w?1:0)
   );
 
-  const moving=move.lengthSq()>0;
+  const moving=move.lengthSq()&gt;0;
 
   if(moving)move.normalize();
 
@@ -3020,14 +3020,14 @@ function updateSpace(dt,t){
     c.coyoteTime=Math.max(0,c.coyoteTime-dt);
   }
 
-  if(c.jumpBuffer>0&&(c.grounded||c.coyoteTime>0)){
+  if(c.jumpBuffer&gt;0&amp;&amp;(c.grounded||c.coyoteTime&gt;0)){
 
     c.verticalVelocity=6.4;
     c.grounded=false;
     c.coyoteTime=0;
     c.jumpBuffer=0;
 
-    sound(190,460,.18,'triangle');
+    sound(190,460,.18,&#x27;triangle&#x27;);
   }
 
   c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
@@ -3052,7 +3052,7 @@ function updateSpace(dt,t){
     player.position.z,-99,9
   );
 
-  if(player.position.y<=1.25){
+  if(player.position.y&lt;=1.25){
 
     player.position.y=1.25;
 
@@ -3060,14 +3060,14 @@ function updateSpace(dt,t){
 
     c.grounded=true;
 
-    if(c.jumpBuffer>0){
+    if(c.jumpBuffer&gt;0){
 
       c.verticalVelocity=6.4;
       c.grounded=false;
       c.coyoteTime=0;
       c.jumpBuffer=0;
 
-      sound(190,460,.18,'triangle');
+      sound(190,460,.18,&#x27;triangle&#x27;);
     }
   }
 
@@ -3083,7 +3083,7 @@ function updateSpace(dt,t){
 
   body.rotation.z=0;
 
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
 
     const phase=t*10+
       (limb.side===1?Math.PI:0);
@@ -3104,23 +3104,23 @@ function updateSpace(dt,t){
   });
 
   player.visible=
-    c.invulnerable<=0||
+    c.invulnerable&lt;=0||
     Math.floor(t*10)%2===0;
 
-  if(c.invulnerable<=0){
+  if(c.invulnerable&lt;=0){
 
     // Meteor collision detection.
 
     for(const lane of c.lanes){
 
       if(
-        lane.meteor.visible&&
+        lane.meteor.visible&amp;&amp;
         player.position.distanceTo(
           lane.meteor.position
-        )<2.15
+        )&lt;2.15
       ){
 
-        spaceRespawn('Meteor hit!');
+        spaceRespawn(&#x27;Meteor hit!&#x27;);
 
         return;
       }
@@ -3136,12 +3136,12 @@ function updateSpace(dt,t){
       const newZ=player.position.z;
 
       const crossed=
-        (oldZ>=laser.z&&newZ<=laser.z)||
-        (oldZ<=laser.z&&newZ>=laser.z);
+        (oldZ&gt;=laser.z&amp;&amp;newZ&lt;=laser.z)||
+        (oldZ&lt;=laser.z&amp;&amp;newZ&gt;=laser.z);
 
       let feet=player.position.y-1.25;
 
-      if(crossed&&Math.abs(newZ-oldZ)>.0001){
+      if(crossed&amp;&amp;Math.abs(newZ-oldZ)&gt;.0001){
 
         const f=clamp(
           (laser.z-oldZ)/(newZ-oldZ),
@@ -3152,11 +3152,11 @@ function updateSpace(dt,t){
       }
 
       const nearLaser=
-        Math.abs(newZ-laser.z)<.65||crossed;
+        Math.abs(newZ-laser.z)&lt;.65||crossed;
 
-      if(nearLaser&&feet<1.08){
+      if(nearLaser&amp;&amp;feet&lt;1.08){
 
-        spaceRespawn('Laser hit!');
+        spaceRespawn(&#x27;Laser hit!&#x27;);
 
         return;
       }
@@ -3166,29 +3166,29 @@ function updateSpace(dt,t){
   // Meteor lane progress.
 
   const passed=c.lanes.filter(
-    lane=>player.position.z<lane.z-2
+    lane=&gt;player.position.z&lt;lane.z-2
   ).length;
 
-  if(passed>c.passed){
+  if(passed&gt;c.passed){
 
     c.passed=passed;
 
-    $('score').textContent=
-      'Meteor Lanes: '+c.passed+' / 6';
+    $(&#x27;score&#x27;).textContent=
+      &#x27;Meteor Lanes: &#x27;+c.passed+&#x27; / 6&#x27;;
 
     sound(420,760,.13);
   }
 
   // Midway space checkpoint.
 
-  if(player.position.z<-43&&c.checkpoint===0){
+  if(player.position.z&lt;-43&amp;&amp;c.checkpoint===0){
 
     c.checkpoint=1;
 
-    $('checkpoint').textContent=
-      'Checkpoint: Lunar Midway';
+    $(&#x27;checkpoint&#x27;).textContent=
+      &#x27;Checkpoint: Lunar Midway&#x27;;
 
-    announce('SPACE CHECKPOINT SAVED!',1800);
+    announce(&#x27;SPACE CHECKPOINT SAVED!&#x27;,1800);
 
     sound(440,1000,.35);
   }
@@ -3196,8 +3196,8 @@ function updateSpace(dt,t){
   // Final portal.
 
   if(
-    c.passed===6&&
-    player.position.distanceTo(c.exit.group.position)<3.1
+    c.passed===6&amp;&amp;
+    player.position.distanceTo(c.exit.group.position)&lt;3.1
   ){
 
     enterVolcano();
@@ -3251,12 +3251,12 @@ function createVolcano(){
   lava.rotation.x=-Math.PI/2;
 
   // Procedural dark basalt texture, independent of the lava shader.
-  const canvas=document.createElement('canvas');
+  const canvas=document.createElement(&#x27;canvas&#x27;);
   canvas.width=256;canvas.height=256;
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext(&#x27;2d&#x27;);
   const image=ctx.createImageData(256,256);
-  for(let y=0;y<256;y++){
-    for(let x=0;x<256;x++){
+  for(let y=0;y&lt;256;y++){
+    for(let x=0;x&lt;256;x++){
       const k=(y*256+x)*4;
       const grain=random(-19,19)+Math.sin(x*.09+Math.sin(y*.14)*2)*9+
         Math.cos(y*.22+x*.08)*6;
@@ -3268,11 +3268,11 @@ function createVolcano(){
   }
   ctx.putImageData(image,0,0);
   ctx.lineWidth=1.7;
-  ctx.strokeStyle='rgba(12,9,10,.65)';
-  for(let k=0;k<30;k++){
+  ctx.strokeStyle=&#x27;rgba(12,9,10,.65)&#x27;;
+  for(let k=0;k&lt;30;k++){
     let x=random(0,256),y=random(0,256);
     ctx.beginPath();ctx.moveTo(x,y);
-    for(let j=0;j<5;j++){
+    for(let j=0;j&lt;5;j++){
       x+=random(-16,16);y+=random(4,18);
       ctx.lineTo(x,y);
     }
@@ -3301,7 +3301,7 @@ function createVolcano(){
     [0,4.5,-62,10,9,0,6,0]
   ];
   const rockGeo=new THREE.DodecahedronGeometry(1,0);
-  const platforms=layout.map(([x,top,z,w,d,amplitude,period,phase],index)=>{
+  const platforms=layout.map(([x,top,z,w,d,amplitude,period,phase],index)=&gt;{
     const group=groupAt(scene,x,top,z);
     const p={x,baseX:x,top,z,w,d,index,circle:false,group,amplitude,period,phase,deltaX:0};
 
@@ -3310,7 +3310,7 @@ function createVolcano(){
     const skirt=mesh(new THREE.CylinderGeometry(1,.72,1.55,8),basaltSide,0,-.98,0,group);
     skirt.scale.set(w*.52,1,d*.52);
     skirt.rotation.y=Math.PI/8;
-    for(let j=0;j<12;j++){
+    for(let j=0;j&lt;12;j++){
       const side=j%2===0?-1:1;
       const r=mesh(rockGeo,mat(j%3===0?0x504441:0x30282b),
         side*(w/2-.38),random(-1.18,-.7),random(-d/2+.55,d/2-.55),group);
@@ -3322,7 +3322,7 @@ function createVolcano(){
       mesh(new THREE.BoxGeometry(w*.82,.075,.06),mat(0xff6130,0x9c1900),
         0,-.45,side*(d/2-.04),group);
     }
-    if(amplitude>0){
+    if(amplitude&gt;0){
       // A pair of obvious lateral-motion markers below the slab.
       for(const side of [-1,1]){
         const arrow=mesh(new THREE.ConeGeometry(.16,.52,3),
@@ -3342,8 +3342,8 @@ function createVolcano(){
     const radii=isVolcano?[1,.89,.65,.43,.24,.15]:[1,.84,.73,.49,.20];
     const verts=[],cols=[];
     const palette=[0x2f292d,0x44373a,0x55413c,0x29262a,0x5a4540];
-    const rings=levels.map((level,row)=>{
-      return Array.from({length:segments},(_,k)=>{
+    const rings=levels.map((level,row)=&gt;{
+      return Array.from({length:segments},(_,k)=&gt;{
         const a=k/segments*Math.PI*2;
         const rr=radius*radii[row]*(1+random(-.13,.13));
         return V(Math.cos(a)*rr+(isVolcano?0:row*.23),
@@ -3358,28 +3358,28 @@ function createVolcano(){
         cols.push(color.r,color.g,color.b);
       }
     }
-    for(let j=0;j<rings.length-1;j++){
-      for(let k=0;k<segments;k++){
+    for(let j=0;j&lt;rings.length-1;j++){
+      for(let k=0;k&lt;segments;k++){
         const next=(k+1)%segments;
         const a=rings[j][k],b=rings[j+1][k],c=rings[j+1][next],d=rings[j][next];
         triangle(a,b,c);triangle(a,c,d);
       }
     }
     const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+    geo.setAttribute(&#x27;position&#x27;,new THREE.Float32BufferAttribute(verts,3));
+    geo.setAttribute(&#x27;color&#x27;,new THREE.Float32BufferAttribute(cols,3));
     geo.computeVertexNormals();
     return {geo,rings};
   }
   for(const side of [-1,1]){
-    for(let j=0;j<19;j++){
+    for(let j=0;j&lt;19;j++){
       const x=side*random(16,29),z=13-j*5.7;
       const radius=random(4.5,9),height=random(8,21);
       const shape=mountainGeometry(radius,height,8);
       const cliff=mesh(shape.geo,cliffMat,x,-.4,z,scene);
       cliff.rotation.y=random(0,Math.PI);
     }
-    for(let j=0;j<13;j++){
+    for(let j=0;j&lt;13;j++){
       const x=side*random(12.8,23);
       const boulder=mesh(rockGeo,mat(j%2?0x423638:0x31292a),x,random(.3,1.4),random(-74,12),scene);
       boulder.scale.set(random(1.2,3),random(1.1,3.5),random(1.3,3.8));
@@ -3401,7 +3401,7 @@ function createVolcano(){
 
   // Glowing fissures follow the actual slope geometry.
   for(const k of [1,6,12,18,23]){
-    const points=cone.rings.map(r=>r[k].clone().add(
+    const points=cone.rings.map(r=&gt;r[k].clone().add(
       V(volcanoX,volcanoY+.45,volcanoZ)
     ));
     const path=new THREE.CatmullRomCurve3(points);
@@ -3414,18 +3414,18 @@ function createVolcano(){
   const smokeMat=new THREE.MeshBasicMaterial({
     color:0x493b40,transparent:true,opacity:.30,depthWrite:false
   });
-  for(let i=0;i<18;i++){
+  for(let i=0;i&lt;18;i++){
     const puff=mesh(sphereGeometry,smokeMat,0,34,volcanoZ,scene);
     smoke.push(puff);
   }
   const emberCount=mobile?80:150;
   const emberPositions=new Float32Array(emberCount*3);
   const emberSeeds=[];
-  for(let i=0;i<emberCount;i++)emberSeeds.push([
+  for(let i=0;i&lt;emberCount;i++)emberSeeds.push([
     random(-16,16),random(0,17),random(-92,12),random(.6,1.9)
   ]);
   const emberGeo=new THREE.BufferGeometry();
-  emberGeo.setAttribute('position',new THREE.BufferAttribute(emberPositions,3));
+  emberGeo.setAttribute(&#x27;position&#x27;,new THREE.BufferAttribute(emberPositions,3));
   const embers=new THREE.Points(emberGeo,new THREE.PointsMaterial({
     color:0xff9c45,size:.13,transparent:true,opacity:.78,depthWrite:false
   }));
@@ -3436,9 +3436,9 @@ function createVolcano(){
   const marker=mesh(new THREE.TorusGeometry(2.2,.12,10,48),
     mat(0x40ffaf,0x13b967),mid.x,mid.top+.08,mid.z,scene);
   marker.rotation.x=-Math.PI/2;
-  const label=makeLabel('CHECKPOINT',scene,mid.x,mid.top+3.3,mid.z,'#6bffad');
+  const label=makeLabel(&#x27;CHECKPOINT&#x27;,scene,mid.x,mid.top+3.3,mid.z,&#x27;#6bffad&#x27;);
   const exit=makePortal(scene,last.x,last.top+2.3,last.z-1.5,2.25);
-  makeLabel('FINISH',scene,last.x,last.top+5.2,last.z-1.5,'#ffe684');
+  makeLabel(&#x27;FINISH&#x27;,scene,last.x,last.top+5.2,last.z-1.5,&#x27;#ffe684&#x27;);
 
   return {scene,lavaMat,smoke,embers,emberSeeds,marker,label,platforms,exit,volcanoZ,
     checkpoint:0,passed:0,grounded:0,horizontalVelocity:V(),
@@ -3457,7 +3457,7 @@ function moveVolcanoPlatforms(c,dt){
 
 function enterVolcano(){
   if(!volcano)volcano=createVolcano();
-  world='volcano';
+  world=&#x27;volcano&#x27;;
   playing=true;
   const c=volcano;
   c.checkpoint=0;
@@ -3469,15 +3469,15 @@ function enterVolcano(){
   helmet.visible=false;
   tank.visible=false;
   if(space)space.gear.visible=false;
-  limbs.forEach(limb=>limb.foot.scale.z=1);
-  $('worldName').textContent='Volcano Valley';
-  $('score').textContent='Rock Platforms: 0 / 8';
-  $('checkpoint').textContent='Checkpoint: Volcano Start';
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  limbs.forEach(limb=&gt;limb.foot.scale.z=1);
+  $(&#x27;worldName&#x27;).textContent=&#x27;Volcano Valley&#x27;;
+  $(&#x27;score&#x27;).textContent=&#x27;Rock Platforms: 0 / 8&#x27;;
+  $(&#x27;checkpoint&#x27;).textContent=&#x27;Checkpoint: Volcano Start&#x27;;
+  $(&#x27;upButton&#x27;).textContent=&#x27;JUMP&#x27;;
+  $(&#x27;downButton&#x27;).style.display=&#x27;none&#x27;;
   volcanoRespawn(false);
-  sound(240,850,.5,'triangle');
-  announce('TIME YOUR JUMPS ON THE MOVING ROCKS!',3000);
+  sound(240,850,.5,&#x27;triangle&#x27;);
+  announce(&#x27;TIME YOUR JUMPS ON THE MOVING ROCKS!&#x27;,3000);
 }
 
 function volcanoRespawn(showMessage=true){
@@ -3490,24 +3490,24 @@ function volcanoRespawn(showMessage=true){
   c.coyoteTime=.12;
   c.jumpBuffer=0;
   c.passed=c.checkpoint;
-  $('score').textContent='Rock Platforms: '+c.passed+' / 8';
+  $(&#x27;score&#x27;).textContent=&#x27;Rock Platforms: &#x27;+c.passed+&#x27; / 8&#x27;;
   camera.position.copy(player.position.clone().add(V(0,5.7,12)));
   if(showMessage){
-    sound(230,70,.35,'triangle');
-    announce('Lava! Back to your checkpoint.',1900);
+    sound(230,70,.35,&#x27;triangle&#x27;);
+    announce(&#x27;Lava! Back to your checkpoint.&#x27;,1900);
   }
 }
 
 function updateVolcano(dt,t){
   const c=volcano;
   c.lavaMat.uniforms.time.value=t;
-  c.smoke.forEach((p,i)=>{
+  c.smoke.forEach((p,i)=&gt;{
     const age=(t*.14+i/c.smoke.length)%1;
     p.position.set(Math.sin(i*2+t*.4)*2+age*11,34+age*24,c.volcanoZ+Math.cos(i)*2);
     p.scale.setScalar(1.5+age*7);
   });
   const pos=c.embers.geometry.attributes.position;
-  c.emberSeeds.forEach(([x,y,z,speed],i)=>{
+  c.emberSeeds.forEach(([x,y,z,speed],i)=&gt;{
     pos.setXYZ(i,x+Math.sin(t*.5+i)*1.1,(y+t*speed)%17,z+Math.cos(t*.4+i)*.8);
   });
   pos.needsUpdate=true;
@@ -3518,21 +3518,21 @@ function updateVolcano(dt,t){
   // Match the collision surface to the visible moving rock, and carry a
   // standing player along with it. Airborne players are not attached.
   moveVolcanoPlatforms(c,dt);
-  if(c.grounded>=0)player.position.x+=c.platforms[c.grounded].deltaX;
+  if(c.grounded&gt;=0)player.position.x+=c.platforms[c.grounded].deltaX;
 
   const move=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
-  const moving=move.lengthSq()>0;
+  const moving=move.lengthSq()&gt;0;
   if(moving)move.normalize();
   c.horizontalVelocity.lerp(move.multiplyScalar(7.5),1-Math.exp(-dt*18));
-  if(!moving&&c.horizontalVelocity.length()<.08)c.horizontalVelocity.set(0,0,0);
-  if(c.grounded>=0)c.coyoteTime=.12;
+  if(!moving&amp;&amp;c.horizontalVelocity.length()&lt;.08)c.horizontalVelocity.set(0,0,0);
+  if(c.grounded&gt;=0)c.coyoteTime=.12;
   else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
-  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+  if(c.jumpBuffer&gt;0&amp;&amp;(c.grounded&gt;=0||c.coyoteTime&gt;0)){
     c.verticalVelocity=10.2;
     c.grounded=-1;
     c.coyoteTime=0;
     c.jumpBuffer=0;
-    sound(190,460,.18,'triangle');
+    sound(190,460,.18,&#x27;triangle&#x27;);
   }
   c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
   const oldFeet=player.position.y-1.25;
@@ -3541,12 +3541,12 @@ function updateVolcano(dt,t){
   player.position.y+=c.verticalVelocity*dt;
   c.grounded=-1;
 
-  if(c.verticalVelocity<=0){
+  if(c.verticalVelocity&lt;=0){
     const newFeet=player.position.y-1.25;
     let landing=null;
     for(const p of c.platforms){
-      if(oldFeet>=p.top-.1&&newFeet<=p.top&&insidePlatform(p,player.position.x,player.position.z)){
-        if(!landing||p.top>landing.top)landing=p;
+      if(oldFeet&gt;=p.top-.1&amp;&amp;newFeet&lt;=p.top&amp;&amp;insidePlatform(p,player.position.x,player.position.z)){
+        if(!landing||p.top&gt;landing.top)landing=p;
       }
     }
     if(landing){
@@ -3554,43 +3554,43 @@ function updateVolcano(dt,t){
       c.verticalVelocity=0;
       c.grounded=landing.index;
       c.coyoteTime=.12;
-      if(landing.index>c.passed){
+      if(landing.index&gt;c.passed){
         c.passed=landing.index;
-        $('score').textContent='Rock Platforms: '+c.passed+' / 8';
+        $(&#x27;score&#x27;).textContent=&#x27;Rock Platforms: &#x27;+c.passed+&#x27; / 8&#x27;;
       }
-      if(landing.index===4&&c.checkpoint!==4){
+      if(landing.index===4&amp;&amp;c.checkpoint!==4){
         c.checkpoint=4;
         c.marker.material.color.setHex(0xaaffcf);
-        $('checkpoint').textContent='Checkpoint: Volcano Midway';
-        announce('VOLCANO CHECKPOINT SAVED!',2100);
+        $(&#x27;checkpoint&#x27;).textContent=&#x27;Checkpoint: Volcano Midway&#x27;;
+        announce(&#x27;VOLCANO CHECKPOINT SAVED!&#x27;,2100);
         sound(450,1300,.45);
       }
-      if(c.jumpBuffer>0){
+      if(c.jumpBuffer&gt;0){
         c.verticalVelocity=10.2;
         c.grounded=-1;
         c.coyoteTime=0;
         c.jumpBuffer=0;
-        sound(190,460,.18,'triangle');
+        sound(190,460,.18,&#x27;triangle&#x27;);
       }
     }
   }
 
-  if(player.position.y-1.25<=.2){
+  if(player.position.y-1.25&lt;=.2){
     volcanoRespawn();
     return;
   }
   faceDirection(c.horizontalVelocity,dt,12);
-  const airborne=c.grounded<0;
+  const airborne=c.grounded&lt;0;
   body.rotation.x=lerp(body.rotation.x,airborne?.12:(moving?-.12:0),1-Math.exp(-dt*14));
   body.rotation.z=0;
-  limbs.forEach(limb=>{
+  limbs.forEach(limb=&gt;{
     const phase=t*11+(limb.side===1?Math.PI:0);
     limb.arm.rotation.x=airborne?-.75:(moving?Math.sin(phase)*.75:0);
     limb.leg.rotation.x=airborne?limb.side*.3:(moving?-Math.sin(phase)*.8:0);
     limb.arm.rotation.z=limb.side*.1;
     limb.leg.rotation.z=0;
   });
-  if(c.grounded===8&&player.position.distanceTo(c.exit.group.position)<2.8){
+  if(c.grounded===8&amp;&amp;player.position.distanceTo(c.exit.group.position)&lt;2.8){
     enterDino();
     return;
   }
@@ -3608,27 +3608,40 @@ function createDino(){
  box(140,3,300,0x486b30,0,-2,-105,scene);
  const rocks=[], beasts=[], gates=[];
  function ell(parent,color,x,y,z,a,b,c){const m=sphere(1,color,x,y,z,parent);m.scale.set(a,b,c);return m;}
- for(let i=0;i<65;i++){const x=(i%2?1:-1)*random(19,55),z=random(-225,15),h=random(5,14);const g=groupAt(scene,x,0,z);cylinderBetween(V(),V(0,h,0),.65,.32,0x685039,g);for(let j=0;j<6;j++){const a=j*Math.PI/3;ell(g,0x387d39,Math.cos(a)*2.5,h,Math.sin(a)*2.5,3.4,.6,2);}}
- for(let i=0;i<20;i++){const m=mesh(rockGeometry,mat(0x65745a),(i%2?1:-1)*random(35,60),2,-i*12,scene);m.scale.set(12,random(8,23),12);}
+ for(let i=0;i&lt;65;i++){const x=(i%2?1:-1)*random(19,55),z=random(-225,15),h=random(5,14);const g=groupAt(scene,x,0,z);cylinderBetween(V(),V(0,h,0),.65,.32,0x685039,g);for(let j=0;j&lt;6;j++){const a=j*Math.PI/3;ell(g,0x387d39,Math.cos(a)*2.5,h,Math.sin(a)*2.5,3.4,.6,2);}}
+ for(let i=0;i&lt;20;i++){const m=mesh(rockGeometry,mat(0x65745a),(i%2?1:-1)*random(35,60),2,-i*12,scene);m.scale.set(12,random(8,23),12);}
  function beast(z,side,i){const g=groupAt(scene,side*9,0,z);const color=i%2?0x849b49:0x578a59;ell(g,color,0,5,0,3,2.5,5);for(const x of [-1.8,1.8])for(const zz of [-2.5,2.5])cylinderBetween(V(x,0,zz),V(x,5,zz),.65,.85,color,g);const neck=groupAt(g,0,6,-3);cylinderBetween(V(),V(0,8,-1),1.2,.65,color,neck);ell(neck,color,0,8,-1.3,1.3,.9,1.8);for(const x of [-1,1])sphere(.15,0x222222,x,8.3,-2,neck);const tail=groupAt(g,0,5,4);cylinderBetween(V(),V(0,0,7),1,.15,color,tail);beasts.push({g,neck,tail,side,z,i});}
- [-24,-46,-69,-94,-119].forEach((z,i)=>beast(z,i%2?1:-1,i));
+ [-24,-46,-69,-94,-119].forEach((z,i)=&gt;beast(z,i%2?1:-1,i));
  // Cave tunnel with alternating openings and solid rock obstacles.
- for(let z=-137;z>=-201;z-=8){box(4,22,8,0x55534a,-13,10,z,scene);box(4,22,8,0x55534a,13,10,z,scene);box(26,4,8,0x55534a,0,20,z,scene);box(26,3,8,0x655b49,0,0,z,scene);}
+ for(let z=-137;z&gt;=-201;z-=8){box(4,22,8,0x55534a,-13,10,z,scene);box(4,22,8,0x55534a,13,10,z,scene);box(26,4,8,0x55534a,0,20,z,scene);box(26,3,8,0x655b49,0,0,z,scene);}
  for(const [i,z] of [-145,-159,-173,-187].entries()){const x=i%2?5:-5;const y=i%2?5:13;const m=mesh(rockGeometry,mat(0x716956),x,y,z,scene);m.scale.set(6,6,3);rocks.push({x,y,z,rx:6,ry:6,rz:3});}
  for(const [i,z] of [-18,-38,-60,-82,-105,-128,-151,-165,-179,-195,-214].entries()){const x=[0,7,-7,6,-6,0,5,-5,5,-5,0][i],y=[9,15,5,14,6,10,7,13,7,13,9][i];const ring=mesh(new THREE.TorusGeometry(3.3,.13,8,32),new THREE.MeshBasicMaterial({color:0xffdd66}),x,y,z,scene);gates.push({ring,x,y,z,done:false});}
- const mount=groupAt(scene,0,0,0);ell(mount,0xb67b42,0,0,0,.75,.55,1.5);ell(mount,0xd5a15e,0,.2,-1.5,.45,.45,.65);const beak=mesh(new THREE.ConeGeometry(.28,1.4,4),mat(0xd9a74d),0,.1,-2.25,mount);beak.rotation.x=-Math.PI/2;const wings=[];for(const side of [-1,1]){const wing=groupAt(mount,side*.5,0,0);const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-.8,side*4.5,0,.1,side*2.4,0,1.7,0,0,-.8,side*2.4,0,1.7,0,0,.9],3));geo.computeVertexNormals();mesh(geo,new THREE.MeshStandardMaterial({color:0xc48d54,side:THREE.DoubleSide}),0,0,0,wing);wings.push({wing,side});}
- makeLabel('MIDWAY CHECKPOINT',scene,0,17,-128,'#80ffc8');makeLabel('CAVE EXIT',scene,0,16,-214,'#ffe684');
+ const mount=groupAt(scene,0,0,0);ell(mount,0xb67b42,0,0,0,.75,.55,1.5);ell(mount,0xd5a15e,0,.2,-1.5,.45,.45,.65);const beak=mesh(new THREE.ConeGeometry(.28,1.4,4),mat(0xd9a74d),0,.1,-2.25,mount);beak.rotation.x=-Math.PI/2;const wings=[];for(const side of [-1,1]){const wing=groupAt(mount,side*.5,0,0);const geo=new THREE.BufferGeometry();geo.setAttribute(&#x27;position&#x27;,new THREE.Float32BufferAttribute([0,0,-.8,side*4.5,0,.1,side*2.4,0,1.7,0,0,-.8,side*2.4,0,1.7,0,0,.9],3));geo.computeVertexNormals();mesh(geo,new THREE.MeshStandardMaterial({color:0xc48d54,side:THREE.DoubleSide}),0,0,0,wing);wings.push({wing,side});}
+ makeLabel(&#x27;MIDWAY CHECKPOINT&#x27;,scene,0,17,-128,&#x27;#80ffc8&#x27;);makeLabel(&#x27;CAVE EXIT&#x27;,scene,0,16,-214,&#x27;#ffe684&#x27;);
  return {scene,mount,wings,beasts,rocks,gates,checkpoint:false,waiting:true,passed:0};
 }
-function enterDino(){if(!dino)dino=createDino();world='dino';playing=true;dino.checkpoint=false;dino.passed=0;dino.gates.forEach(g=>{g.done=false;g.ring.visible=true;});dino.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;$('worldName').textContent='Dinosaur Flight';$('upButton').textContent='FLY UP';$('downButton').textContent='DIVE';$('downButton').style.display='';dinoRespawn(false);announce('Ride the pterodactyl! A/D steer, W/Space rise, S/Shift dive.',4500);}
-function dinoRespawn(show=true){const c=dino;resetMotion();player.position.set(0,10,c.checkpoint?-128:5);c.waiting=true;c.mount.position.copy(player.position).add(V(0,-1.5,0));camera.position.copy(player.position.clone().add(V(0,4,12)));$('checkpoint').textContent=c.checkpoint?'Checkpoint: Cave Entrance':'Checkpoint: Jungle Start';if(show)announce('Try again! Move to resume flying.',2200);}
-function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.position;const x=(keys.d?1:0)-(keys.a?1:0),y=(keys.w||keys[' ']?1:0)-(keys.s||keys.shift?1:0);if(x||y)c.waiting=false;if(!c.waiting){p.x=clamp(p.x+x*10*dt,-10,10);p.y=clamp(p.y+y*9*dt,3,17);p.z-=8*dt;}c.mount.position.copy(p).add(V(0,-1.5,0));c.mount.rotation.z=-x*.18;player.rotation.y=0;c.wings.forEach(({wing,side})=>wing.rotation.z=side*Math.sin(t*7)*.42);for(const b of c.beasts){b.g.position.x=b.side*7+Math.sin(t*.9+b.i)*5;b.neck.rotation.z=Math.sin(t*1.2+b.i)*.55;b.tail.rotation.y=Math.sin(t*1.5+b.i)*.65;const a=V();b.neck.getWorldPosition(a);const end=V(0,8,-1).applyMatrix4(b.neck.matrixWorld);const line=end.clone().sub(a);const f=clamp(p.clone().sub(a).dot(line)/line.lengthSq(),0,1);if(!c.waiting&&(p.distanceTo(a.addScaledVector(line,f))<2.1|| (Math.abs(p.z-b.z)<4&&Math.abs(p.x-b.g.position.x)<3.2&&p.y<8))){dinoRespawn();return;}}
- for(const r of c.rocks){if(!c.waiting&&((p.x-r.x)/r.rx)**2+((p.y-r.y)/r.ry)**2+((p.z-r.z)/r.rz)**2<1.15){dinoRespawn();return;}}
- if(p.z<-128&&!c.checkpoint){c.checkpoint=true;$('checkpoint').textContent='Checkpoint: Cave Entrance';announce('CHECKPOINT SAVED!');}
- for(const g of c.gates){if(!g.done&&Math.abs(p.z-g.z)<1.3&&Math.hypot(p.x-g.x,p.y-g.y)<3.1){g.done=true;g.ring.visible=false;c.passed++;sound(400,850,.2);}}
- $('score').textContent='Flight Rings: '+c.passed+' / '+c.gates.length;
- if(p.z<-220){playing=false;announce('DINOSAUR FLIGHT COMPLETE!',2200);completionTimer=setTimeout(()=>{$('menuTitle').textContent='Five Worlds Complete!';$('instructions').textContent='You completed all five worlds!';$('controlText').textContent='More adventures coming soon.';$('play').textContent='PLAY AGAIN';$('menu').style.display='flex';},2200);}
- followCamera(dt,V(0,4,12),5);
+function enterDino(){if(!dino)dino=createDino();world=&#x27;dino&#x27;;playing=true;dino.checkpoint=false;dino.passed=0;dino.gates.forEach(g=&gt;{g.done=false;g.ring.visible=true;});dino.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;$(&#x27;worldName&#x27;).textContent=&#x27;Dinosaur Flight&#x27;;$(&#x27;upButton&#x27;).textContent=&#x27;FLY UP&#x27;;$(&#x27;downButton&#x27;).textContent=&#x27;DIVE&#x27;;$(&#x27;downButton&#x27;).style.display=&#x27;&#x27;;$(&#x27;score&#x27;).textContent=&#x27;Flight Rings: 0 / &#x27;+dino.gates.length;dinoRespawn(false);announce(&#x27;Fly through the rings! WASD move, Space rises, Shift dives.&#x27;,4500);}
+function dinoRespawn(show=true){const c=dino;resetMotion();player.position.set(0,10,c.checkpoint?-128:5);c.waiting=true;c.mount.rotation.set(0,0,0);c.mount.position.copy(player.position).add(V(0,-1.5,0));camera.position.copy(player.position.clone().add(V(0,4,10)));$(&#x27;checkpoint&#x27;).textContent=c.checkpoint?&#x27;Checkpoint: Cave Entrance&#x27;:&#x27;Checkpoint: Jungle Start&#x27;;if(show)announce(&#x27;Try again! Move to resume flying.&#x27;,2200);}
+function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.position;previousPosition.copy(p);
+ const move=V((keys.d?1:0)-(keys.a?1:0),(keys[&#x27; &#x27;]?1:0)-(keys.shift?1:0),(keys.s?1:0)-(keys.w?1:0));
+ const moving=move.lengthSq()&gt;0;
+ if(moving){move.normalize();c.waiting=false;}
+ velocity.lerp(move.multiplyScalar(6.5),1-Math.exp(-dt*(moving?12:20)));
+ if(!moving&amp;&amp;velocity.length()&lt;.08)velocity.set(0,0,0);
+ if(!c.waiting)p.addScaledVector(velocity,dt);
+ p.x=clamp(p.x,-10,10);p.y=clamp(p.y,3,17);p.z=clamp(p.z,-228,15);
+ faceDirection(velocity,dt);
+ c.mount.position.copy(p).add(V(0,-1.5,0));
+ c.mount.rotation.y=player.rotation.y;
+ c.mount.rotation.z=lerp(c.mount.rotation.z,-velocity.x*.025,1-Math.exp(-dt*7));
+ c.wings.forEach(({wing,side})=&gt;wing.rotation.z=side*Math.sin(t*7)*.42);for(const b of c.beasts){b.g.position.x=b.side*7+Math.sin(t*.9+b.i)*5;b.neck.rotation.z=Math.sin(t*1.2+b.i)*.55;b.tail.rotation.y=Math.sin(t*1.5+b.i)*.65;const a=V();b.neck.getWorldPosition(a);const end=V(0,8,-1).applyMatrix4(b.neck.matrixWorld);const line=end.clone().sub(a);const f=clamp(p.clone().sub(a).dot(line)/line.lengthSq(),0,1);if(!c.waiting&amp;&amp;(p.distanceTo(a.addScaledVector(line,f))&lt;2.1|| (Math.abs(p.z-b.z)&lt;4&amp;&amp;Math.abs(p.x-b.g.position.x)&lt;3.2&amp;&amp;p.y&lt;8))){dinoRespawn();return;}}
+ for(const r of c.rocks){if(!c.waiting&amp;&amp;((p.x-r.x)/r.rx)**2+((p.y-r.y)/r.ry)**2+((p.z-r.z)/r.rz)**2&lt;1.15){dinoRespawn();return;}}
+ if(p.z&lt;-128&amp;&amp;!c.checkpoint){c.checkpoint=true;$(&#x27;checkpoint&#x27;).textContent=&#x27;Checkpoint: Cave Entrance&#x27;;announce(&#x27;CHECKPOINT SAVED!&#x27;);}
+ for(const g of c.gates){if(!g.done&amp;&amp;Math.abs(p.z-g.z)&lt;1.3&amp;&amp;Math.hypot(p.x-g.x,p.y-g.y)&lt;3.1){g.done=true;g.ring.visible=false;c.passed++;sound(400,850,.2);}}
+ $(&#x27;score&#x27;).textContent=&#x27;Flight Rings: &#x27;+c.passed+&#x27; / &#x27;+c.gates.length;
+ if(p.z&lt;-220&amp;&amp;c.passed&lt;c.gates.length&amp;&amp;!$(&#x27;message&#x27;).textContent)announce(&#x27;Collect all flight rings first! You can fly back.&#x27;,2000);
+ if(p.z&lt;-220&amp;&amp;c.passed===c.gates.length){playing=false;announce(&#x27;DINOSAUR FLIGHT COMPLETE!&#x27;,2200);completionTimer=setTimeout(()=&gt;{$(&#x27;menuTitle&#x27;).textContent=&#x27;Five Worlds Complete!&#x27;;$(&#x27;instructions&#x27;).textContent=&#x27;You completed all five worlds!&#x27;;$(&#x27;controlText&#x27;).textContent=&#x27;More adventures coming soon.&#x27;;$(&#x27;play&#x27;).textContent=&#x27;PLAY AGAIN&#x27;;$(&#x27;menu&#x27;).style.display=&#x27;flex&#x27;;},2200);}
+ followCamera(dt,V(0,4,10),3);
 }
 
  camera.position.set(0,9,15);
@@ -3641,36 +3654,36 @@ function animate(){
 
   const t=clock.elapsedTime;
 
-  if(world==='reef'){
+  if(world===&#x27;reef&#x27;){
 
     updateReef(dt,t);
 
-  }else if(world==='candy'){
+  }else if(world===&#x27;candy&#x27;){
 
     updateCandy(dt,t);
 
-  }else if(world==='space'){
+  }else if(world===&#x27;space&#x27;){
 
     updateSpace(dt,t);
-  }else if(world==='volcano'){
+  }else if(world===&#x27;volcano&#x27;){
     updateVolcano(dt,t);
-  }else if(world==='dino'){
+  }else if(world===&#x27;dino&#x27;){
     updateDino(dt,t);
   }
 
   renderer.render(
-    world==='reef'?
+    world===&#x27;reef&#x27;?
     reef:
-    world==='candy'?
+    world===&#x27;candy&#x27;?
     candy.scene:
-    world==='space'?
+    world===&#x27;space&#x27;?
     space.scene:
-    world==='volcano'?volcano.scene:dino.scene,
+    world===&#x27;volcano&#x27;?volcano.scene:dino.scene,
     camera
   );
 }
 
-window.addEventListener('resize',()=>{
+window.addEventListener(&#x27;resize&#x27;,()=&gt;{
 
   camera.aspect=innerWidth/innerHeight;
 
@@ -3681,20 +3694,20 @@ window.addEventListener('resize',()=>{
 
 animate();
 
-$('loading').textContent='Ready to play!';
+$(&#x27;loading&#x27;).textContent=&#x27;Ready to play!&#x27;;
 
-$('play').disabled=false;
+$(&#x27;play&#x27;).disabled=false;
 
 }
 
-initialize().catch(error=>{
+initialize().catch(error=&gt;{
 
   console.error(error);
 
-  document.getElementById('loading').textContent=
-    'Unable to load the game. Please refresh and check your connection and browser compatibility.';
+  document.getElementById(&#x27;loading&#x27;).textContent=
+    &#x27;Unable to load the game. Please refresh and check your connection and browser compatibility.&#x27;;
 });
 
-</script>
-</body>
-</html>
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</textarea></html>
