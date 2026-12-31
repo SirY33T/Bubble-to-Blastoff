@@ -65,6 +65,35 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   #hud{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
   #menu{padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 }
+/* Temporary testing controls. They are hidden until the game loads. */
+#devButton[hidden],#devOverlay[hidden]{display:none!important}
+#devButton{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:4;
+  background:#102e42ed;border:1px solid #88d7e9;border-radius:10px;padding:10px 13px;font-size:13px;
+  color:#e7faff;min-height:42px;box-shadow:0 3px 12px #00132350;touch-action:manipulation}
+#devOverlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
+  padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));
+  background:#001525dc}
+#devPanel{width:min(660px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px;background:#102e43;
+  color:#f2faff;border:1px solid #64c1db;border-radius:18px;padding:18px;box-shadow:0 16px 54px #0008}
+#devPanel h2{margin:0;font-size:clamp(19px,4vw,27px);color:#9feaff}
+#devStatus{margin:2px 0 0;font-size:13px;color:#d1e3ea}
+#devWorldGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#devPanel button{font-size:14px;line-height:1.2;border:1px solid #487e92;border-radius:9px;padding:10px 11px;min-height:45px;
+  color:#f4fbff;background:#173f56;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#devPanel button:active,#devPanel button:focus-visible{background:#296c86;outline:2px solid #9deeff;outline-offset:1px}
+#devPanel .dev-world{text-align:left;font-weight:700;overflow-wrap:break-word}
+#devPanel .dev-current{border:1px solid #77edbe;background:#174d4b;color:#a4ffd4}
+#devFooter{display:flex;justify-content:space-between;gap:10px}
+#devFooter button{flex:1;background:#0d344a}
+#devResume{border-color:#77deec!important}
+@media(orientation:landscape) and (max-height:550px){
+  #devPanel{padding:10px 12px;gap:7px}
+  #devWorldGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  #devPanel button{font-size:12px;min-height:38px;padding:6px 8px}
+  #devPanel h2{font-size:19px}
+  #devStatus{font-size:12px}
+}
+@media(max-width:350px){#devButton{font-size:11px;padding:8px 9px}#devPanel{padding:12px;gap:8px}}
 </style>
 </head>
 
@@ -75,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.8.1</div>
+  <div id="version">Version 1.8.2</div>
 </div>
 
 <div id="message"></div>
@@ -112,7 +141,23 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.8.1</small>
+  <small>Version 1.8.2</small>
+</div>
+
+<!-- Temporary developer controls, not part of normal progression. -->
+<button id="devButton" type="button" aria-controls="devOverlay" aria-expanded="false" hidden>Developer Mode</button>
+<div id="devOverlay" role="dialog" aria-modal="true" aria-labelledby="devHeading" hidden>
+  <section id="devPanel">
+    <header>
+      <h2 id="devHeading">Developer Mode</h2>
+      <p id="devStatus">Choose a world to start a fresh test.</p>
+    </header>
+    <div id="devWorldGrid" aria-label="Available worlds"></div>
+    <div id="devFooter">
+      <button id="devTitle" type="button">Return to title</button>
+      <button id="devResume" type="button">Resume game</button>
+    </div>
+  </section>
 </div>
 
 <script type="module">
@@ -1714,6 +1759,10 @@ let candy=null;
 let space=null;
 let volcano=null;
 let playing=false;
+// Temporary playtesting access: switch to false for the public release.
+const DEVELOPER_MODE=true;
+let developerOpen=false;
+let developerPauseTime=0;
 let count=0;
 let invulnerable=0;
 let swimBlend=0;
@@ -2077,8 +2126,7 @@ function spaceRespawn(reason='Meteor hit!'){
   }
 }
 
-$('play').onclick=()=>{
-
+function unlockAudio(){
   try{
 
     if(!audio){
@@ -2092,9 +2140,10 @@ $('play').onclick=()=>{
     audio.resume().catch(()=>{});
 
   }catch(e){}
-
+}
+$('play').onclick=()=>{
+  unlockAudio();
   restart();
-
   sound(300,650,.3);
 };
 
@@ -2150,6 +2199,10 @@ function pressKey(key){
 }
 
 window.addEventListener('keydown',e=>{
+  if(developerOpen){
+    if(e.key==='Escape'){e.preventDefault();closeDeveloper();}
+    return;
+  }
 
   const key=e.key.toLowerCase();
   const mapped=aliases[key]||key;
@@ -2202,7 +2255,7 @@ function bindTouchStick(pad,knob,vertical,onAxes){
     if(old!==null&&pad.hasPointerCapture(old))pad.releasePointerCapture(old);
   }
   pad.addEventListener('pointerdown',e=>{
-    if(pointer!==null||!playing||pad.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
+    if(pointer!==null||!playing||developerOpen||pad.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
     e.preventDefault();
     pointer=e.pointerId;
     pad.setPointerCapture(pointer);
@@ -2234,7 +2287,7 @@ function releaseTouchJump(){
   if(old!==null&&jumpButton.hasPointerCapture(old))jumpButton.releasePointerCapture(old);
 }
 jumpButton.addEventListener('pointerdown',e=>{
-  if(jumpPointer!==null||!playing||jumpButton.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
+  if(jumpPointer!==null||!playing||developerOpen||jumpButton.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
   e.preventDefault();
   jumpPointer=e.pointerId;
   jumpButton.setPointerCapture(jumpPointer);
@@ -6800,15 +6853,111 @@ function updateSky(dt,t){
 }
 
 
+// ========================================
+// TEMPORARY DEVELOPER WORLD SELECTOR
+// ========================================
+// To hide/disable the testing feature for the public build, set this one
+// constant to false in the GAME STATE section. Normal progression is unchanged.
+// Keep the catalog in world order as additional worlds are implemented.
+const developerWorlds=[
+  {key:'reef',name:'Bubble Reef',start:restart},
+  {key:'candy',name:'Candy Land',start:enterCandyLand},
+  {key:'space',name:'Meteor Run',start:enterSpace},
+  {key:'volcano',name:'Volcano Valley',start:enterVolcano},
+  {key:'dino',name:'Dinosaur Flight',start:enterDino},
+  {key:'haunted',name:'Haunted Hollow',start:enterHaunted},
+  {key:'frozen',name:'Frozen Frontier',start:enterFrozen},
+  {key:'factory',name:'Robot Factory',start:enterFactory},
+  {key:'tomb',name:'Pharaoh’s Tomb',start:enterTomb},
+  {key:'sky',name:'Sky Kingdom',start:enterSky}
+];
+const developerButtons=[];
+function closeDeveloper(restoreFocus=true){
+  developerOpen=false;
+  $('devOverlay').hidden=true;
+  $('devButton').setAttribute('aria-expanded','false');
+  clearKeys();
+  if(restoreFocus)$('devButton').focus?.();
+}
+function openDeveloper(){
+  if(!DEVELOPER_MODE||$('devButton').hidden)return;
+  clearKeys();
+  developerOpen=true;
+  $('devOverlay').hidden=false;
+  $('devButton').setAttribute('aria-expanded','true');
+  $('devResume').textContent=playing?'Resume game':'Close';
+  $('devStatus').textContent=playing?'Current world: '+(developerWorlds.find(w=>w.key===world)?.name||world):'Choose a world to start a fresh test.';
+  developerButtons.forEach(({option,button})=>{
+    if(playing&&option.key===world)button.classList.add('dev-current');
+    else button.classList.remove('dev-current');
+  });
+  $('devResume').focus?.();
+}
+function developerStart(key){
+  if(!DEVELOPER_MODE)return false;
+  const option=developerWorlds.find(w=>w.key===key);
+  if(!option)return false;
+  // Always use the same entry/respawn functions as normal progression.
+  // Clear prior world timers, movement, equipment and status before loading.
+  clearTimeout(completionTimer);clearTimeout(messageTimer);
+  $('message').textContent='';$('pressStatus').style.display='none';
+  closeDeveloper(false);
+  document.activeElement?.blur?.();
+  $('menu').style.display='none';
+  limbs.forEach(l=>l.foot.scale.z=1);
+  unlockAudio();
+  option.start();
+  previousPosition.copy(player.position);
+  return true;
+}
+function developerTitle(){
+  if(!DEVELOPER_MODE)return;
+  closeDeveloper(false);
+  document.activeElement?.blur?.();
+  restart();
+  playing=false;clearKeys();clearTimeout(messageTimer);
+  $('message').textContent='';
+  $('controls').dataset.active='false';
+  $('play').textContent='PLAY';
+  $('menu').style.display='flex';
+}
+function setupDeveloper(){
+  if(!DEVELOPER_MODE){
+    $('devButton').hidden=true;$('devOverlay').hidden=true;return;
+  }
+  $('devWorldGrid').textContent='';
+  developerButtons.length=0;
+  for(const [i,option] of developerWorlds.entries()){
+    const button=document.createElement('button');
+    button.type='button';button.className='dev-world';
+    button.textContent=(i+1)+'. '+option.name;
+    button.setAttribute('aria-label','Test World '+(i+1)+': '+option.name);
+    button.dataset.world=option.key;
+    button.onclick=()=>developerStart(option.key);
+    $('devWorldGrid').appendChild(button);
+    developerButtons.push({option,button});
+  }
+  $('devButton').onclick=openDeveloper;
+  $('devResume').onclick=()=>closeDeveloper();
+  $('devTitle').onclick=developerTitle;
+  $('devOverlay').addEventListener('click',e=>{if(e.target===$('devOverlay'))closeDeveloper();});
+  $('devButton').hidden=false;
+}
+
+
  camera.position.set(0,9,15);
 
 function animate(){
 
   requestAnimationFrame(animate);
 
-  const dt=Math.min(clock.getDelta(),.05);
-
-  const t=clock.elapsedTime;
+  const rawDt=clock.getDelta();
+  const dt=Math.min(rawDt,.05);
+  if(developerOpen){
+    developerPauseTime+=rawDt;
+    return;
+  }
+  const t=clock.elapsedTime-developerPauseTime;
 
   if(world==='reef'){
 
@@ -6868,6 +7017,7 @@ if(mobile)$('controlText').innerHTML='Left stick: move in any direction.<br>Righ
 $('loading').textContent='Ready to play!';
 
 $('play').disabled=false;
+setupDeveloper();
 
 }
 
