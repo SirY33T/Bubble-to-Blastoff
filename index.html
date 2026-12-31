@@ -75,7 +75,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.6.3</div>
+  <div id="version">Version 1.7.0</div>
 </div>
 
 <div id="message"></div>
@@ -112,7 +112,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.6.3</small>
+  <small>Version 1.7.0</small>
 </div>
 
 <script type="module">
@@ -1806,6 +1806,7 @@ function clearKeys(){
   if(haunted)haunted.jumpBuffer=0;
   if(frozen)frozen.jumpBuffer=0;
   if(factory)factory.jumpBuffer=0;
+  if(tomb)tomb.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2131,6 +2132,9 @@ function queueJump(){
     }
     if(world==='factory'&&factory){
       factory.jumpBuffer=.17;
+    }
+    if(world==='tomb'&&tomb){
+      tomb.jumpBuffer=.17;
     }
   }
 
@@ -5894,17 +5898,459 @@ function updateFactory(dt,t){
     l.arm.rotation.z=l.side*.1;l.leg.rotation.z=0;
   }
   if(c.grounded===11&&p.distanceTo(c.exit.group.position)<2.68){
-    playing=false;clearKeys();$('controls').dataset.active='false';
-    announce('ROBOT FACTORY COMPLETE!',2400);sound(390,1300,.40,'triangle');
-    completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Eight Worlds Complete!';
-      $('instructions').textContent='You escaped Robot Factory and completed all eight worlds!';
-      $('controlText').textContent='More adventures coming soon.';
-      $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
-    },2400);return;
+    enterTomb();return;
   }
   factoryCamera(dt);
 }
+
+// ========================================
+// WORLD 9: PHARAOH'S TOMB
+// ========================================
+let tomb=null;
+
+function createTomb(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0xc69a65);
+  scene.fog=new THREE.FogExp2(0xc19a70,.014);
+  scene.add(new THREE.HemisphereLight(0xffe8c0,0x9c6541,1.65));
+  const sun=new THREE.DirectionalLight(0xffdfab,2.3);
+  sun.position.set(-29,42,24);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x8fc6e2,.42);
+  fill.position.set(26,14,-35);scene.add(fill);
+  let seed=931247;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.84,...opts});
+  const cubeGeo=new THREE.BoxGeometry(1,1,1);
+  const sphereGeo=new THREE.SphereGeometry(1,16,12);
+  const cylGeo=new THREE.CylinderGeometry(1,1,1,20);
+  const coneGeo=new THREE.ConeGeometry(1,1,10);
+  function block(parent,material,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubeGeo,material,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ball(parent,material,x,y,z,sx,sy,sz){
+    const o=mesh(sphereGeo,material,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  function cyl(parent,material,x,y,z,radius,h,rx=0,ry=0,rz=0){
+    const o=mesh(cylGeo,material,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
+  }
+  function cone(parent,material,x,y,z,radius,h,rx=0,ry=0,rz=0){
+    const o=mesh(coneGeo,material,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
+  }
+  // Seeded granular stone, with gently irregular masonry seams rather than flat blocks.
+  function stoneTexture(kind){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(128,128);
+    const base=kind==='sand'?[205,165,110]:kind==='dark'?[112,80,53]:[195,159,110];
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+      const i=(y*128+x)*4;
+      let n=(rnd()-.5)*34+Math.sin(x*.16+y*.033)*8+Math.sin(y*.61)*4;
+      if(kind!=='sand'){
+        const row=Math.floor(y/32),xx=(x+row*32)%64;
+        const edge=Math.min(xx,64-xx,y%32,32-y%32);
+        if(edge<1.5)n-=43;else if(edge<3)n+=9;
+      }else n+=Math.sin(y*.25+Math.sin(x*.04)*2)*8;
+      for(let j=0;j<3;j++)img.data[i+j]=clamp(base[j]+n,0,255);
+      img.data[i+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    const t=new THREE.CanvasTexture(canvas);
+    t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+  const masonry=stoneTexture('stone'),sandTexture=stoneTexture('sand'),darkTexture=stoneTexture('dark');
+  const stone=M(0xffe0ad,{map:masonry}),warmStone=M(0xe3ac76,{map:masonry}),darkStone=M(0xc8a181,{map:darkTexture});
+  const sand=M(0xd9b17c,{map:sandTexture}),pitSand=M(0xb58b50,{map:sandTexture});
+  const trim=M(0xf4cd8e),gold=M(0xffbd39,{metalness:.63,roughness:.35}),goldDark=M(0xb17b25,{metalness:.35});
+  const lapis=M(0x1c6386),turq=M(0x35a99c),red=M(0xa74836),basalt=M(0x293d40);
+  const black=M(0x2e261b),steel=M(0xa7aa9d,{metalness:.56,roughness:.35});
+  const flameM=new THREE.MeshBasicMaterial({color:0xffb82f});
+  const emberM=new THREE.MeshBasicMaterial({color:0xff6f22});
+  const markM=new THREE.MeshBasicMaterial({color:0xffe7ae});
+  // Sunlit desert silhouettes and sand dunes beyond the open-roof excavated tomb.
+  const groundTex=sandTexture.clone();groundTex.repeat.set(28,28);groundTex.needsUpdate=true;
+  block(scene,M(0xffffff,{map:groundTex}),0,-1.05,-56,230,1,230);
+  for(let i=0;i<14;i++){
+    const side=i%2?1:-1;
+    const dune=ball(scene,sand,side*r(23,74),-1.2,r(-155,37),r(10,23),r(2,7),r(9,20));
+    dune.rotation.y=r(0,Math.PI);
+  }
+  // Square pyramids, with stacked stone bands and a bright capstone.
+  function pyramid(x,z,size,h){
+    const material=M(0xe9c48b,{map:masonry});
+    const geo=new THREE.ConeGeometry(size*Math.SQRT1_2,h,4,1);
+    const p=mesh(geo,material,x,h/2-.3,z,scene);p.rotation.y=Math.PI/4;
+    const cap=mesh(new THREE.ConeGeometry(size*.1,h*.14,4),goldDark,x,h*.93-.3,z,scene);cap.rotation.y=Math.PI/4;
+  }
+  pyramid(-33,-45,26,19);pyramid(39,-87,33,23);pyramid(-48,-123,32,24);
+  // Architecture never extends over the center camera route. The tomb has
+  // an open excavation roof and side walls outside the playable stone floor.
+  const columns=[],torches=[],staticDecor=[];
+  function torch(x,z){
+    const g=groupAt(scene,x,3.4,z);
+    cyl(g,basalt,0,-.7,0,.16,1.2);
+    cyl(g,goldDark,0,-.1,0,.32,.23);
+    const a=ball(g,emberM,0,.26,0,.25,.48,.25);
+    const b=ball(g,flameM,0,.40,0,.14,.30,.15);
+    torches.push({a,b,phase:r(0,6)});
+    if(!mobile&&torches.length%4===1){const light=new THREE.PointLight(0xff9b28,8,8,2);g.add(light);}
+  }
+  function column(x,z,h=7.4){
+    const g=groupAt(scene,x,0,z);
+    block(g,darkStone,0,.20,0,2.2,.42,2.2);
+    block(g,trim,0,.61,0,1.9,.42,1.9);
+    cyl(g,stone,0,h*.47,0,.72,h*.82);
+    cyl(g,red,0,h*.80,0,.78,.21);
+    cyl(g,lapis,0,h*.85,0,.82,.26);
+    cyl(g,turq,0,h*.89,0,.91,.32);
+    cyl(g,goldDark,0,h*.93,0,1.03,.22);
+    block(g,trim,0,h*.98,0,2.12,.43,2.12);
+    columns.push(g);
+  }
+  // Original geometric pictograms painted into the side-wall friezes.
+  // Thin bars, sun disks and wave patterns evoke Egyptian decorative motifs.
+  const glyphCanvas=document.createElement('canvas');glyphCanvas.width=512;glyphCanvas.height=128;
+  const gc=glyphCanvas.getContext('2d');gc.fillStyle='#c79b5e';gc.fillRect(0,0,512,128);
+  gc.fillStyle='#234e65';gc.fillRect(0,1,512,10);gc.fillRect(0,117,512,10);
+  gc.strokeStyle='#784b28';gc.lineWidth=3;
+  for(let i=0;i<8;i++){
+    const x=32+i*64;gc.beginPath();gc.moveTo(x-22,87);gc.lineTo(x+22,87);gc.stroke();
+    if(i%4===0){gc.fillStyle='#a14e32';gc.beginPath();gc.arc(x,42,13,0,Math.PI*2);gc.fill();gc.beginPath();gc.moveTo(x-21,65);gc.quadraticCurveTo(x,79,x+21,65);gc.stroke();}
+    if(i%4===1){gc.beginPath();gc.moveTo(x-22,46);gc.lineTo(x-8,30);gc.lineTo(x+10,46);gc.lineTo(x+24,30);gc.stroke();gc.fillStyle='#245e62';gc.fillRect(x-4,52,8,21);}
+    if(i%4===2){gc.strokeRect(x-14,29,28,34);gc.beginPath();gc.moveTo(x-14,37);gc.lineTo(x+14,57);gc.moveTo(x+14,37);gc.lineTo(x-14,57);gc.stroke();}
+    if(i%4===3){gc.beginPath();gc.moveTo(x-19,45);gc.quadraticCurveTo(x,24,x+19,45);gc.quadraticCurveTo(x,65,x-19,45);gc.stroke();gc.fillStyle='#254d61';gc.fillRect(x-3,40,6,11);gc.fillRect(x+9,55,4,12);}
+  }
+  const glyphTexture=new THREE.CanvasTexture(glyphCanvas);glyphTexture.colorSpace=THREE.SRGBColorSpace;
+  const glyphMat=M(0xffffff,{map:glyphTexture,side:THREE.DoubleSide});
+  for(const side of [-1,1]){
+    for(let z=9;z>=-114;z-=9){
+      block(scene,stone,side*10.85,1.6,z,1.5,4.25,8.95);
+      block(scene,trim,side*10.85,3.85,z,1.86,.3,8.95);
+      block(scene,lapis,side*10.05,2.9,z,.09,.27,8.85);
+      const panel=mesh(new THREE.PlaneGeometry(8.8,1.04),glyphMat,side*10.056,2.25,z,scene);
+      panel.rotation.y=-side*Math.PI/2;
+    }
+    for(const z of [7,-4,-16,-27,-41,-48,-75,-83,-101,-114])column(side*9.15,z,z===7||z===-101?9.4:6.6);
+    for(const z of [0,-12,-24,-43,-77,-92,-107])torch(side*8.6,z);
+  }
+  // Guardian statues: seated jackal-inspired stone sentinels with gold collars.
+  function guardian(x,z){
+    const g=groupAt(scene,x,0,z);
+    block(g,darkStone,0,.4,0,2.9,.8,2.85);
+    block(g,trim,0,.87,0,2.6,.22,2.6);
+    ball(g,basalt,0,2.11,0,.89,1.25,.77);
+    ball(g,basalt,-.65,1.48,.24,.38,.79,.54);ball(g,basalt,.65,1.48,.24,.38,.79,.54);
+    for(const side of [-1,1]){
+      block(g,basalt,side*.7,1.53,.72,.43,1.1,.45);
+      ball(g,basalt,side*.64,1.07,1.0,.38,.22,.52);
+      cone(g,basalt,side*.37,4.02,.0,.28,1.24,0,0,-side*.10);
+      ball(g,gold,side*.34,3.34,.62,.09,.085,.07);
+    }
+    ball(g,basalt,0,3.28,.11,.64,.72,.64);
+    ball(g,basalt,0,3.06,.75,.39,.32,.66);
+    cyl(g,gold,0,2.72,.05,.60,.25);
+    cyl(g,lapis,0,2.52,.05,.66,.22);
+    block(g,gold,0,1.99,.70,.43,.48,.11);
+    g.rotation.y=x<0?Math.PI*.2:-Math.PI*.2;staticDecor.push(g);
+  }
+  for(const side of [-1,1]){guardian(side*7.85,2);guardian(side*7.85,-106);}
+  // Playable walkways: collision tops exactly match the rendered slabs.
+  const platforms=[];
+  function slab(x,z,w,d,top=1.15,checkpoint=false){
+    const i=platforms.length;
+    block(scene,darkStone,x,top-.65,z,w,1.28,d);
+    block(scene,stone,x,top-.085,z,w,.17,d);
+    // Visible trim and individual worn floor-tile seams; nothing protrudes into collision.
+    for(const side of [-1,1]){
+      block(scene,goldDark,x+side*(w/2-.15),top+.009,z,.18,.018,d-.08);
+      block(scene,warmStone,x,top+.012,z+side*(d/2-.14),w-.10,.024,.20);
+    }
+    const rows=Math.max(1,Math.round(d/2.6)),cols=Math.max(1,Math.round(w/2.4));
+    for(let a=1;a<rows;a++)block(scene,darkStone,x,top+.004,z-d/2+a*d/rows,w-.4,.009,.033);
+    for(let a=1;a<cols;a++)block(scene,darkStone,x-w/2+a*w/cols,top+.004,z,.033,.009,d-.4);
+    const q={i,x,z,w,d,top,checkpoint};platforms.push(q);return q;
+  }
+  slab(0,4,13,14);                         // 0 entrance
+  slab(0,-14,13,22);                        // 1 retracting spike hall
+  slab(0,-34,14,18);                        // 2 rolling boulders
+  slab(0,-47,15,8,1.15,true);               // 3 checkpoint
+  slab(-3.75,-54.6,5.0,4.2);               // 4-7 staggered stepping stones
+  slab( 3.00,-60.2,5.0,4.5);
+  slab(-2.85,-65.9,5.0,4.4);
+  slab( 3.35,-71.6,5.0,4.6);
+  slab(0,-79,14,9.0);                       // 8 safe landing
+  slab(0,-92,13,17);                        // 9 final spike hall
+  slab(0,-108.5,15,16);                     // 10 treasury
+  // Quicksand bed with concentric swirling ripples below the bridge.
+  const basin=block(scene,pitSand,0,-.18,-63,19,.22,24.5);
+  basin.material=pitSand.clone();
+  const ripples=[];
+  for(let i=0;i<9;i++){
+    const material=new THREE.MeshBasicMaterial({color:0xe7b96a,transparent:true,opacity:.18,depthWrite:false});
+    const ring=mesh(new THREE.TorusGeometry(1,.026,5,56),material,Math.sin(i*9)*5,-.057,-63+Math.cos(i*3)*8,scene);
+    ring.rotation.x=-Math.PI/2;ripples.push({ring,phase:i*.19});
+  }
+  // Retractable spear rows with clear warning slots and animated physical tips.
+  const spikes=[];
+  function spikeRow(z,period,offset){
+    const q={z,w:12.6,d:1.34,period,offset,height:0,phase:'safe',tips:[]};
+    q.tile=block(scene,darkStone,0,1.174,z,q.w,.05,q.d);
+    q.warnMat=M(0x715630,{emissive:0x4b3111,emissiveIntensity:.5});
+    for(const side of [-1,1])block(scene,q.warnMat,0,1.21,z+side*.58,q.w,.035,.075);
+    const g=groupAt(scene,0,1.15,z);
+    for(let i=0;i<11;i++){
+      const x=-5.85+i*1.17;
+      cyl(g,black,x,.045,0,.22,.065);
+      const tip=cone(g,steel,x,.0,0,.19,1);
+      tip.visible=false;q.tips.push(tip);
+    }
+    spikes.push(q);return q;
+  }
+  spikeRow(-9.5,4.8,0);
+  spikeRow(-19.0,5.1,1.55);
+  spikeRow(-87.5,4.7,.8);
+  spikeRow(-95.9,5.2,2.15);
+  // Two rolling boulders cross the open hall horizontally. Both visible
+  // movement and collision follow the same time-based stone positions.
+  const boulders=[];
+  function boulder(z,period,offset){
+    const rad=1.57;
+    const group=groupAt(scene,0,1.15+rad,z);
+    const rock=M(0xb79872,{map:darkTexture,roughness:1,flatShading:true});
+    const geo=new THREE.IcosahedronGeometry(rad,2);
+    // Give the stone its own faceted, irregular silhouette.
+    const a=geo.attributes.position;
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i),y=a.getY(i),zz=a.getZ(i);
+      const noise=1+.025*Math.sin(x*8+y*13+zz*5);
+      a.setXYZ(i,x*noise,y*noise,zz*noise);
+    }
+    a.needsUpdate=true;geo.computeVertexNormals();
+    mesh(geo,rock,0,0,0,group);
+    for(let i=0;i<8;i++){
+      const a1=i*Math.PI/4,yy=Math.sin(i*4)*.65;
+      const o=ball(group,warmStone,Math.cos(a1)*1.38,yy,Math.sin(a1)*1.38,.24,.14,.20);o.rotation.y=a1;
+    }
+    // Dark path grooves and end bumpers, visible at ground level.
+    for(const side of [-1,1]){
+      block(scene,darkStone,0,1.16,z+side*1.10,13.8,.023,.085);
+      block(scene,trim,side*7.9,1.75,z,1.05,1.5,2.6);
+    }
+    boulders.push({group,z,rad,period,offset,lastX:0});
+  }
+  boulder(-30,4.85,.4);boulder(-38.0,5.35,2.2);
+  // Checkpoint medallion, with low gold pillars that leave the player's view open.
+  const cp=groupAt(scene,0,1.19,-47);
+  const cpMat=M(0x2cf2b0,{emissive:0x0bc57f,emissiveIntensity:.9,metalness:.1});
+  mesh(new THREE.TorusGeometry(1.8,.095,10,60),cpMat,0,.03,0,cp).rotation.x=-Math.PI/2;
+  mesh(new THREE.TorusGeometry(1.18,.035,8,48),cpMat,0,.035,0,cp).rotation.x=-Math.PI/2;
+  for(const side of [-1,1]){
+    cyl(cp,goldDark,side*2.5,.42,0,.25,.8);
+    ball(cp,cpMat,side*2.5,.96,0,.22,.22,.22);
+  }
+  // A painted gilded sarcophagus, urns, coin heaps and treasure jars.
+  function urn(x,z,size){
+    const g=groupAt(scene,x,1.18,z);
+    ball(g,red,0,.45*size,0,.39*size,.48*size,.39*size);
+    cyl(g,goldDark,0,.84*size,0,.22*size,.20*size);
+    cyl(g,lapis,0,.58*size,0,.4*size,.12*size);
+    cyl(g,gold,0,.96*size,0,.25*size,.08*size);staticDecor.push(g);
+  }
+  for(const side of [-1,1])for(let i=0;i<5;i++)urn(side*r(5.4,7.1),r(-110,-103),r(.65,1.25));
+  for(const side of [-1,1]){
+    const g=groupAt(scene,side*5.4,1.18,-111.5);g.rotation.y=-side*.21;
+    block(g,darkStone,0,.12,0,1.65,.24,3.25);
+    block(g,goldDark,0,.42,0,1.37,.42,2.83);
+    ball(g,gold,0,.76,.03,.66,.24,1.35);
+    ball(g,lapis,0,.90,-.90,.42,.18,.42);
+    for(let i=0;i<5;i++)block(g,i%2?lapis:red,0,.97,-.38+i*.27,1.02,.05,.13);
+    for(let i=0;i<14;i++)cyl(g,gold,r(-.9,.9),.24+r(0,.08),r(1.4,2.0),r(.08,.15),.038,r(-.2,.2),0,r(-.2,.2));
+    staticDecor.push(g);
+  }
+  // Gold columns around the exit and a large recognizable treasure portal.
+  const exit=makePortal(scene,0,2.6,-113,1.85);
+  for(const side of [-1,1]){
+    column(side*3.9,-114.8,5.8);
+    block(scene,goldDark,side*3.9,1.45,-114.8,1.6,.55,1.6);
+  }
+  const labels=[];
+  function label(txt,x,y,z,color){
+    const o=makeLabel(txt,scene,x,y,z,color);o.scale.set(5.2,1.3,1);labels.push(o);return o;
+  }
+  label('PHARAOH’S TOMB',0,5.45,-2,'#ffe3a1');
+  label('WATCH THE SPIKES',0,4.9,-5,'#ffe3a1');
+  label('ROLLING STONES',0,4.95,-25.7,'#ffe3a1');
+  label('MIDWAY CHECKPOINT',0,4.4,-46,'#8fffc9');
+  label('QUICKSAND CROSSING',0,4.8,-52.7,'#ffe3a1');
+  label('THE FINAL TRAPS',0,4.65,-82,'#ffe3a1');
+  label('TREASURE CHAMBER',0,5.35,-106,'#ffe3a1');
+  // Drifting dust visible in the sunlight without crowding the view.
+  const dustCount=mobile?95:175,positions=new Float32Array(dustCount*3),dustSeeds=[];
+  for(let i=0;i<dustCount;i++)dustSeeds.push([r(-9,9),r(1.4,8),r(-119,12),r(0,Math.PI*2),r(.2,.8)]);
+  const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+  const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xffdfa8,size:.075,transparent:true,opacity:.45,depthWrite:false}));
+  scene.add(dust);
+  // Batch repeated static stonework to reduce draw calls on mobile. Moving
+  // traps, boulders, torches, checkpoint, portal and dust are deliberately
+  // excluded from batching, so their behavior and animation stay independent.
+  scene.updateMatrixWorld(true);
+  const batchGroups=new Map(),sharedGeometry=new Set([cubeGeo,sphereGeo,cylGeo,coneGeo]);
+  function gatherStatic(o){
+    if(!o.isMesh||!sharedGeometry.has(o.geometry)||Array.isArray(o.material))return;
+    const key=o.geometry.uuid+':'+o.material.uuid;
+    if(!batchGroups.has(key))batchGroups.set(key,[]);
+    batchGroups.get(key).push(o);
+  }
+  for(const o of scene.children)gatherStatic(o);
+  for(const g of [...columns,...staticDecor])g.traverse(gatherStatic);
+  for(const objects of batchGroups.values()){
+    if(objects.length<4)continue;
+    const first=objects[0],batch=new THREE.InstancedMesh(first.geometry,first.material,objects.length);
+    objects.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,platforms,spikes,boulders,torches,ripples,labels,dust,dustSeeds,cpMat,exit,
+    checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.12,jumpBuffer:0,invulnerable:0};
+}
+
+function tombSpikePose(q,time){
+  const age=((time+q.offset)%q.period+q.period)%q.period;
+  const warn=q.period-2.22;
+  let h=0,phase='safe';
+  if(age>=warn&&age<warn+.67){phase='warning';}
+  else if(age>=warn+.67&&age<warn+.87){phase='raised';h=1.12*(age-warn-.67)/.20;}
+  else if(age>=warn+.87&&age<q.period-.24){phase='raised';h=1.12;}
+  else if(age>=q.period-.24){phase='raised';h=1.12*(q.period-age)/.24;}
+  q.height=h;q.phase=phase;
+  q.warnMat.color.setHex(phase==='safe'?0x80643d:phase==='warning'?0xffae31:0xc74225);
+  q.warnMat.emissive.setHex(phase==='safe'?0x412b0f:phase==='warning'?0xff8e16:0xf13214);
+  q.warnMat.emissiveIntensity=phase==='safe'?.2:phase==='warning'?1.3+.65*Math.sin(age*26):.65;
+  for(const tip of q.tips){tip.visible=h>.01;tip.scale.y=Math.max(.01,h);tip.position.y=h/2+.06;}
+}
+function tombBoulderPose(q,time,reset=false){
+  const x=7.1*Math.sin((time+q.offset)*Math.PI*2/q.period);
+  if(reset)q.group.rotation.z=-x/q.rad;else q.group.rotation.z-=(x-q.lastX)/q.rad;
+  q.lastX=x;q.group.position.x=x;
+}
+function tombInside(q,x,z){return Math.abs(x-q.x)<=q.w/2+.12&&Math.abs(z-q.z)<=q.d/2+.12;}
+function tombCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.5,11.2));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8));
+  camera.lookAt(player.position.x,player.position.y+.3,player.position.z-3.5);
+}
+function tombRespawn(reason=''){
+  const c=tomb,q=c.platforms[c.checkpoint];
+  resetMotion();
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.12;c.jumpBuffer=0;
+  c.invulnerable=1.0;c.passed=q.i;c.courseTime=0;
+  c.spikes.forEach(s=>tombSpikePose(s,0));
+  c.boulders.forEach(b=>tombBoulderPose(b,0,true));
+  c.cpMat.color.setHex(c.checkpoint?0x70ffd1:0x2cf2b0);
+  $('score').textContent='Tomb chambers: '+c.passed+' / 10';
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Pharaoh’s Seal':'Checkpoint: Tomb Entrance';
+  tombCamera(0,true);
+  if(reason){sound(180,86,.30,'triangle');announce(reason+' Back to your checkpoint!',2100);}
+}
+function enterTomb(){
+  if(!tomb)tomb=createTomb();
+  world='tomb';playing=true;tomb.checkpoint=0;
+  tomb.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('pressStatus').style.display='none';$('worldName').textContent='Pharaoh’s Tomb';
+  setTouchMode('jump');
+  tombRespawn();sound(250,690,.4,'triangle');
+  announce('PHARAOH’S TOMB! Time the traps and cross the quicksand.',3900);
+}
+function updateTomb(dt,t){
+  const c=tomb,p=player.position;animatePortal(c.exit,t);
+  c.torches.forEach(q=>{
+    const f=Math.sin(t*11+q.phase)*.13;
+    q.a.scale.set(.25+f*.12,.48+f,.25+f*.12);q.b.scale.set(.14,.30+f*.45,.15);
+  });
+  c.ripples.forEach(q=>{
+    const age=(t*.37+q.phase)%1;const scale=.42+age*2.3;
+    q.ring.scale.set(scale,scale,scale);q.ring.material.opacity=(1-age)*.27;
+  });
+  const da=c.dust.geometry.attributes.position;
+  c.dustSeeds.forEach(([x,y,z,a,s],i)=>da.setXYZ(i,x+Math.sin(t*s+a)*.75,y+Math.sin(t*.6+a)*.45,z+Math.cos(t*s+a)*1.7));
+  da.needsUpdate=true;
+  for(const label of c.labels){label.material.opacity=clamp((p.distanceTo(label.position)-2.4)/4,.05,1);}
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.spikes.forEach(q=>tombSpikePose(q,c.courseTime));
+  c.boulders.forEach(q=>tombBoulderPose(q,c.courseTime));
+  const direction=movementInput(),moving=direction.lengthSq()>0;
+  c.velocity.lerp(direction.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.12;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=10.7;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25;
+  p.addScaledVector(c.velocity,dt);
+  c.verticalVelocity-=17.4*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    const newFeet=p.y-1.25;
+    let land=null;
+    for(const q of c.platforms){
+      if(oldFeet>=q.top-.10&&newFeet<=q.top&&tombInside(q,p.x,p.z)){
+        if(!land||q.top>land.top)land=q;
+      }
+    }
+    if(land){
+      p.y=land.top+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.12;
+      if(land.i>c.passed){c.passed=land.i;$('score').textContent='Tomb chambers: '+c.passed+' / 10';}
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.cpMat.color.setHex(0x70ffd1);
+        $('checkpoint').textContent='Checkpoint: Pharaoh’s Seal';announce('CHECKPOINT SAVED!',2200);sound(440,1120,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=10.7;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');}
+    }
+  }
+  // Actual hazard volumes: raised spikes affect low feet; boulders sweep from
+  // wall to wall and rolling stones collide with the skeleton's body.
+  if(c.invulnerable<=0){
+    for(const q of c.spikes){
+      if(q.height>.25&&Math.abs(p.x)<q.w/2+.24&&Math.abs(p.z-q.z)<q.d/2+.20&&p.y-1.25<1.15+q.height+.06){
+        tombRespawn('Watch the rising spikes!');return;
+      }
+    }
+    for(const q of c.boulders){
+      const horizontal=Math.hypot(p.x-q.group.position.x,p.z-q.z);
+      const dy=Math.abs((p.y+.1)-q.group.position.y);
+      if(horizontal<q.rad+.36&&dy<q.rad+.95){
+        tombRespawn('A rolling stone caught you!');return;
+      }
+    }
+  }
+  if(p.y-1.25<-.2||Math.abs(p.x)>13||p.z>13||p.z<-121){
+    tombRespawn('You fell into the sand!');return;
+  }
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.12:(moving?-.12:0),1-Math.exp(-dt*14));body.rotation.z=0;
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.75:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=l.side*.1;l.leg.rotation.z=0;
+  }
+  if(c.grounded===10&&p.distanceTo(c.exit.group.position)<2.42){
+    playing=false;clearKeys();$('controls').dataset.active='false';
+    announce('PHARAOH’S TOMB COMPLETE!',2400);sound(390,1300,.40,'triangle');
+    completionTimer=setTimeout(()=>{
+      $('menuTitle').textContent='Nine Worlds Complete!';
+      $('instructions').textContent='You escaped Pharaoh’s Tomb! 9 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Sky Kingdom';
+      $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
+    },2400);return;
+  }
+  tombCamera(dt);
+}
+
 
  camera.position.set(0,9,15);
 
@@ -5937,6 +6383,8 @@ function animate(){
     updateFrozen(dt,t);
   }else if(world==='factory'){
     updateFactory(dt,t);
+  }else if(world==='tomb'){
+    updateTomb(dt,t);
   }
 
   renderer.render(
@@ -5949,7 +6397,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:factory.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:tomb.scene,
     camera
   );
 }
