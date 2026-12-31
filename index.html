@@ -104,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.10.0</div>
+  <div id="version">Version 1.11.0</div>
 </div>
 
 <div id="message"></div>
@@ -141,7 +141,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.10.0</small>
+  <small>Version 1.11.0</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -1859,6 +1859,7 @@ function clearKeys(){
   if(sky)sky.jumpBuffer=0;
   if(tornado)tornado.jumpBuffer=0;
   if(pirate)pirate.jumpBuffer=0;
+  if(crystal)crystal.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2196,6 +2197,9 @@ function queueJump(){
     }
     if(world==='pirate'&&pirate){
       pirate.jumpBuffer=.17;
+    }
+    if(world==='crystal'&&crystal){
+      crystal.jumpBuffer=.17;
     }
   }
 
@@ -8079,16 +8083,442 @@ function updatePirate(dt,t){
     l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
   }
   if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
+    enterCrystal();return;
+  }
+  pirateCamera(dt);
+}
+
+
+// ========================================
+// WORLD 13: CRYSTAL CAVERNS
+// ========================================
+let crystal=null;
+function createCrystal(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x10152c);
+  scene.fog=new THREE.FogExp2(0x182342,.012);
+  scene.add(new THREE.HemisphereLight(0xb4dcff,0x30324e,1.55));
+  const key=new THREE.DirectionalLight(0xc2dcff,1.65);key.position.set(-12,15,14);scene.add(key);
+  const rimLight=new THREE.DirectionalLight(0x7f9dff,.86);rimLight.position.set(14,5,-25);scene.add(rimLight);
+  let seed=862217;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.83,...opts});
+  const cubeGeo=new THREE.BoxGeometry(1,1,1),rockGeo=new THREE.IcosahedronGeometry(1,1);
+  const sharpGeo=new THREE.IcosahedronGeometry(1,0),cylGeo=new THREE.CylinderGeometry(1,1,1,9);
+  const shared=new Set([cubeGeo,rockGeo,sharpGeo,cylGeo]);
+  const staticRoots=[],platforms=[],rows=[],glows=[],pools=[];
+  function box(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubeGeo,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,mat,x,y,z,sx,sy,sz,geo=rockGeo){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  // Seamless original, locally generated mineral and slate textures. 
+  function stoneTexture(kind){
+    const n=128,can=document.createElement('canvas');can.width=can.height=n;
+    const ctx=can.getContext('2d'),im=ctx.createImageData(n,n);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const a=x/n*Math.PI*2,b=y/n*Math.PI*2;
+      const grain=Math.sin(4*a+3*b+.75*Math.sin(3*b))+Math.sin(9*a-5*b)*.35;
+      const fleck=(rnd()-.5)*22;
+      const vein=Math.pow(Math.max(0,Math.cos(3*a+2*b+.8*Math.sin(4*a-3*b))),18);
+      const base=kind==='deck'?[99,116,135]:[59,69,89],i=(y*n+x)*4;
+      for(let j=0;j<3;j++)im.data[i+j]=clamp(base[j]+grain*8+fleck+vein*(kind==='deck'?15:9),0,255);
+      im.data[i+3]=255;
+    }
+    ctx.putImageData(im,0,0);
+    const tex=new THREE.CanvasTexture(can);tex.colorSpace=THREE.SRGBColorSpace;
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+  }
+  const slate=M(0x8d9eaf,{map:stoneTexture('wall'),flatShading:true});
+  const basalt=M(0x46506b,{map:slate.map,flatShading:true});
+  const floor=M(0xc9d8e1,{map:stoneTexture('deck'),roughness:.91});
+  const floorRim=M(0x708baa,{map:floor.map,roughness:.67});
+  const mineral=M(0x83c8da,{roughness:.35,metalness:.21,emissive:0x24487b,emissiveIntensity:.23});
+  const gemColors=[0x55ddeb,0x927aff,0x54adff,0xe2a1ff,0x7de2cb];
+  const gemMats=gemColors.map((col,i)=>M(col,{vertexColors:true,metalness:.30,roughness:i%2?.26:.19,emissive:col,emissiveIntensity:.25,flatShading:true}));
+  // Angular crystal from a skewed hexagonal prism, with differently shaded
+  // facets and a sharp, irregular terminated tip. Not a round cone.
+  function gemGeometry(variant){
+    const pos=[],idx=[],colors=[],n=6,angle=variant*.27;
+    for(let layer=0;layer<3;layer++)for(let i=0;i<n;i++){
+      const a=angle+i*Math.PI*2/n,rad=layer===0?.72:layer===1?1:.59;
+      const y=layer===0?0:layer===1?.66+.025*Math.sin(i*2+variant):.86+.025*Math.sin(i+variant);
+      const shift=layer*.035*Math.sin(variant);
+      pos.push(Math.cos(a)*rad+shift,y,Math.sin(a)*rad);
+    }
+    pos.push(.14*Math.sin(variant+1),1, .12*Math.cos(variant+1));
+    for(let j=0;j<2;j++)for(let i=0;i<n;i++){
+      const a=j*n+i,b=j*n+(i+1)%n,c=a+n,d=b+n;
+      idx.push(a,b,c,c,b,d);
+    }
+    for(let i=0;i<n;i++)idx.push(2*n+i,2*n+(i+1)%n,3*n);
+    const indexed=new THREE.BufferGeometry();indexed.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));indexed.setIndex(idx);
+    let geom=indexed.toNonIndexed();indexed.dispose();
+    // Ensure outward-facing normals, and add a faceted mineral sheen.
+    const attr=geom.attributes.position;
+    for(let k=0;k<attr.count;k+=3){
+      const a=V(attr.getX(k),attr.getY(k),attr.getZ(k)),b=V(attr.getX(k+1),attr.getY(k+1),attr.getZ(k+1)),c=V(attr.getX(k+2),attr.getY(k+2),attr.getZ(k+2));
+      const normal=b.clone().sub(a).cross(c.clone().sub(a)),center=a.clone().add(b).add(c).multiplyScalar(1/3);
+      if(normal.dot(V(center.x,normal.y>0?.2:0,center.z))<0){
+        attr.setXYZ(k+1,c.x,c.y,c.z);attr.setXYZ(k+2,b.x,b.y,b.z);
+      }
+      const tone=.70+.29*((Math.sin(k*1.77+variant)+1)*.5);
+      for(let j=0;j<3;j++)colors.push(tone*.94,tone*.99,tone);
+    }
+    geom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geom.computeVertexNormals();return geom;
+  }
+  const gemGeos=[gemGeometry(1),gemGeometry(2),gemGeometry(3)];
+  gemGeos.forEach(g=>shared.add(g));
+  function gem(parent,x,y,z,rad,h,color,rx=0,rz=0,variant=0){
+    const o=mesh(gemGeos[variant%3],gemMats[color%5],x,y,z,parent);
+    o.scale.set(rad,h,rad);o.rotation.set(rx,r(0,6.28),rz);return o;
+  }
+  // Soft additive glow is only used beside large decorative formations.
+  const glowCan=document.createElement('canvas');glowCan.width=glowCan.height=64;
+  const glowCtx=glowCan.getContext('2d'),grad=glowCtx.createRadialGradient(32,32,0,32,32,32);
+  grad.addColorStop(0,'rgba(255,255,255,0.64)');grad.addColorStop(.25,'rgba(255,255,255,0.20)');grad.addColorStop(1,'rgba(255,255,255,0)');
+  glowCtx.fillStyle=grad;glowCtx.fillRect(0,0,64,64);
+  const glowTex=new THREE.CanvasTexture(glowCan);glowTex.colorSpace=THREE.SRGBColorSpace;
+  const glowMaterials=gemColors.map(color=>new THREE.SpriteMaterial({map:glowTex,color,transparent:true,opacity:.40,depthWrite:false,blending:THREE.AdditiveBlending}));
+  function halo(parent,x,y,z,s,color){
+    const o=new THREE.Sprite(glowMaterials[color%5].clone());o.position.set(x,y,z);o.scale.set(s,s,1);parent.add(o);
+    glows.push({o,s,phase:r(0,6.28)});return o;
+  }
+  function cluster(parent,x,y,z,s,color,hang=false,withGlow=false){
+    const g=groupAt(parent,x,y,z);g.rotation.z=hang?Math.PI:0;g.rotation.y=r(0,6.28);g.scale.setScalar(s);
+    gem(g,0,0,0,.49,2.6,color,0,0,0);
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5+r(-.22,.22);
+      gem(g,Math.cos(a)*.46,-.04,Math.sin(a)*.46,r(.25,.39),r(1.04,2.03),color+(i===4?1:0),Math.sin(a)*.23,-Math.cos(a)*.24,i);
+    }
+    if(withGlow)halo(g,0,1.45,0,3.8,color);
+    return g;
+  }
+  // A continuous irregular cave shell, with a high arched roof and dark
+  // sidewalls. The chase camera stays inside the wide, clear central tunnel.
+  const pos=[],index=[],color=[],length=164,segments=41,arches=21;
+  for(let zi=0;zi<=segments;zi++){
+    const z=24-length*zi/segments,meander=Math.sin(z*.047)*2.0,baseWidth=22+2.4*Math.sin(z*.12);
+    for(let j=0;j<=arches;j++){
+      const a=j/arches*Math.PI,s=Math.sin(a),c=Math.cos(a),w=baseWidth+r(-1.45,1.45);
+      const x=meander+c*w, y=-2.7+s*(23.9+r(-1.7,1.7))+r(-.38,.38);
+      pos.push(x,y,z+r(-.65,.65));
+      const n=.69+r(0,.28),tone=.84+.16*Math.sin(z*.2+j*.7);
+      color.push(n*tone*.85,n*tone*.94,n*tone);
+      if(zi<segments&&j<arches){
+        const a0=zi*(arches+1)+j,b=a0+arches+1;index.push(a0,b,a0+1,a0+1,b,b+1);
+      }
+    }
+  }
+  const caveGeo=new THREE.BufferGeometry();caveGeo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));caveGeo.setAttribute('color',new THREE.Float32BufferAttribute(color,3));caveGeo.setIndex(index);caveGeo.computeVertexNormals();
+  // UVs on the shell let the repeating mineral grain follow the tunnel.
+  const caveUV=[];
+  for(let zi=0;zi<=segments;zi++)for(let j=0;j<=arches;j++)caveUV.push(j*.47,zi*.65);
+  caveGeo.setAttribute('uv',new THREE.Float32BufferAttribute(caveUV,2));
+  const caveMat=M(0x9caccb,{map:slate.map,side:THREE.DoubleSide,vertexColors:true,flatShading:true});
+  mesh(caveGeo,caveMat,0,0,0,scene);
+  // Close both distant ends so the scene reads as underground, not open air.
+  box(scene,basalt,0,9,-140,52,26,3.2);
+  box(scene,basalt,0,9,24,52,26,3.2);
+  const walls=groupAt(scene,0,0,0);staticRoots.push(walls);
+  // Large fractured rocks, stalactites and richly colored deposits.
+  for(let i=0;i<(mobile?31:45);i++){
+    const z=16-i*3.4;
+    for(const side of [-1,1]){
+      const x=side*r(15.4,21.1);
+      ell(walls,i%3?slate:basalt,x,r(-.6,1.5),z,r(2.5,5.3),r(2.8,6.2),r(2.4,4.4)).rotation.set(r(-.3,.3),r(0,6),r(-.35,.35));
+      ell(walls,basalt,x+side*r(.4,1.8),r(6.3,12.4),z+r(-1.3,1.3),r(2.2,4.9),r(3.6,6.6),r(2.4,4.8)).rotation.y=r(0,6);
+      if(i%2===0)cluster(walls,side*r(12.0,17.2),r(.42,1.6),z+r(-1,1),r(.85,2.2),(i+side+5)%5,false,i%4===0);
+      if(i%3===0)cluster(walls,side*r(11.8,17.1),r(13.6,17.2),z,r(.76,1.65),(i+2)%5,true,false);
+      // Pointed limestone forms close to the roof but above all jumps.
+      if(i%2===1){
+        const rock=ell(walls,slate,side*r(11.9,17.2),r(15.4,18.4),z,r(1.0,2.0),r(3.2,5.1),r(1.2,2.4),sharpGeo);
+        rock.rotation.z=side*r(-.18,.18);
+      }
+    }
+  }
+  // A few narrow light shafts and practical crystal lights illuminate the
+  // floor without filling the camera view or adding dozens of point lights.
+  for(const [x,y,z,col] of [[-12,5,-11,0x55ddeb],[13,6,-41,0x9b85ff],[-12,6,-69,0x72d3ff],[13,6,-100,0xf0a1ff]]){
+    const light=new THREE.PointLight(col,23,23,1.6);light.position.set(x,y,z);scene.add(light);
+  }
+  // Dark cyan underground water. Tiled mineral-blue ripples scroll in two
+  // directions and subtly bend the surface under the smaller platforms.
+  const wn=128,can=document.createElement('canvas');can.width=can.height=wn;
+  const ctx=can.getContext('2d'),im=ctx.createImageData(wn,wn);
+  for(let y=0;y<wn;y++)for(let x=0;x<wn;x++){
+    const a=x/wn*Math.PI*2,b=y/wn*Math.PI*2;
+    const f=.5+.24*Math.sin(5*a+4*b+Math.sin(2*b))+.16*Math.cos(3*a-7*b);
+    const glint=Math.pow(clamp(f,0,1),6);
+    const i=(y*wn+x)*4;im.data[i]=12+25*glint;im.data[i+1]=40+60*f+51*glint;im.data[i+2]=65+55*f+65*glint;im.data[i+3]=255;
+  }
+  ctx.putImageData(im,0,0);
+  const waterTex=new THREE.CanvasTexture(can);waterTex.colorSpace=THREE.SRGBColorSpace;
+  waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(7,21);
+  const bump=waterTex.clone();bump.colorSpace=THREE.NoColorSpace;bump.repeat.set(12,27);
+  const waterMat=M(0x79b9d9,{map:waterTex,bumpMap:bump,bumpScale:.13,roughness:.30,metalness:.16,emissive:0x0d2438,emissiveIntensity:.27});
+  const water=mesh(new THREE.PlaneGeometry(54,166),waterMat,0,.04,-58,scene);water.rotation.x=-Math.PI/2;
+  const foamMat=new THREE.MeshBasicMaterial({color:0x7edff6,transparent:true,opacity:.20,depthWrite:false});
+  // Stone landings have a single exact flat top. Crystalline supports and
+  // faceted lower rock bodies are entirely below that collision surface.
+  function platform(x,z,w,d,top,type='stone',amp=0,period=5.2,phase=0,checkpoint=false){
+    const group=groupAt(scene,x,top,z);
+    const q={i:platforms.length,x,z,w,d,top,baseX:x,baseTop:top,prevX:x,prevTop:top,dx:0,dy:0,group,type,amp,period,phase,checkpoint};
+    platforms.push(q);
+    const moving=type==='lift'||type==='drift';
+    if(!moving)staticRoots.push(group);
+    box(group,floor,0,-.19,0,w,.38,d);
+    box(group,floorRim,0,-.46,0,w*.97,.13,d*.97);
+    // Shared rock geometry, rough edges, and mineral seams on the sides.
+    for(let k=0;k<(w>9?8:4);k++){
+      const xx=(k%2===0?-1:1)*r(w*.29,w*.4),zz=r(-d*.38,d*.38);
+      ell(group,k%3?slate:basalt,xx,-r(.66,1.05),zz,r(.72,1.22),r(.58,1.0),r(1.0,1.55)).rotation.y=r(0,6.28);
+    }
+    ell(group,basalt,0,-1.00,0,w*.46,1.1,d*.45);
+    if(moving){
+      // Readable luminous boundaries and a suspended crystal point.
+      for(const side of [-1,1]){
+        box(group,mineral,side*(w/2-.10),-.017,0,.20,.034,d);
+        box(group,mineral,0,-.017,side*(d/2-.09),w-.40,.034,.18);
+      }
+      gem(group,0,-.52,0,Math.min(w,d)*.33,2.62,type==='lift'?2:1,Math.PI,0,2);
+      for(let i=0;i<4;i++)gem(group,(i%2?1:-1)*w*.29,-.40,(i<2?-1:1)*d*.29,.28,1.45,i%2?0:2,Math.PI,r(-.15,.15),i);
+    }else{
+      // Side-side rails are thin ore veins below the actual walkable top.
+      for(const side of [-1,1]){
+        box(group,mineral,side*(w/2-.13),-.077,0,.09,.14,d-.2);
+        for(let k=0;k<(w>9?4:2);k++){
+          const zz=-d*.38+k*d*.24;
+          gem(group,side*(w*.48),-.49,zz,.20,.79,2,0,side*-.43,k);
+        }
+      }
+      if(w>9){
+        // Rock piers reach into the pool beneath large platforms.
+        for(const side of [-1,1])ell(group,basalt,side*w*.24,-top*.56,0,w*.20,top*.6,d*.30);
+      }
+      // A faint ellipse of rippled water at the foot of the larger ledge.
+      const o=mesh(new THREE.TorusGeometry(1,.014,5,52),foamMat,x,.071,z,scene);
+      o.rotation.x=-Math.PI/2;o.scale.set(w*.56,d*.55,1);pools.push({o,x:w*.56,z:d*.55,phase:r(0,6)});
+    }
+    return q;
+  }
+  const start=platform(0,5,12,12,2.4);
+  platform(-3.2,-5.5,5.7,5.5,2.65);
+  platform(3.0,-12.6,5.7,5.5,2.90);
+  platform(-2.8,-19.7,5.6,5.5,3.12);
+  const hall=platform(0,-31,13,14,3.15);
+  const mid=platform(0,-46,13,11,3.15,'stone',0,5,0,true);
+  platform(-2.8,-56,5.5,5.6,3.65,'lift',.88,4.8,.7);
+  platform(2.4,-63.5,5.8,5.5,3.72,'drift',1.55,5.1,1.8);
+  platform(-2.3,-71.4,5.6,5.4,4.20,'lift',.78,4.6,2.8);
+  const gallery=platform(0,-83,13,15,4.15);
+  platform(2.9,-95,6.0,5.5,4.44,'drift',1.55,5.2,1.1);
+  const end=platform(0,-106,14,12,4.56);
+  // Large luminous clusters on safe edges and dramatic crystal gates at the
+  // start, halfway landing, and exit. Keep the central way unobstructed.
+  for(const [q,c] of [[start,0],[hall,1],[mid,4],[gallery,2],[end,3]]){
+    for(const s of [-1,1]){
+      cluster(q.group,s*(q.w/2-.68),-.02,q.d*.30,1.06,c,false,true);
+      cluster(q.group,s*(q.w/2-.59),-.06,-q.d*.32,.82,(c+2)%5,false,false);
+      ell(q.group,basalt,s*(q.w/2-.36),.09,0,.42,.15,.62);
+    }
+  }
+  // Animated hazards. The red/amber preview appears flush with the platform.
+  // Then individual solid segmented crystals erupt from the marked row.
+  // Collision is from each visible crystal, not an unrelated invisible wall.
+  const spikeMat=M(0xe89bfc,{vertexColors:true,emissive:0xb543ca,emissiveIntensity:.72,roughness:.26,metalness:.18,flatShading:true});
+  function spikeRow(q,z,period,offset){
+    const root=groupAt(scene,0,q.top,z);
+    const markerMat=new THREE.MeshBasicMaterial({color:0x7d5fb6,transparent:true,opacity:.26,depthWrite:false});
+    box(root,markerMat,0,.016,0,q.w-.12,.012,1.60);
+    const edgeMat=new THREE.MeshBasicMaterial({color:0x9b87d5,transparent:true,opacity:.57,depthWrite:false});
+    for(const side of [-1,1])box(root,edgeMat,0,.026,side*.82,q.w-.14,.018,.068);
+    const spikes=[],n=8,dx=q.w/n;
+    for(let i=0;i<n;i++){
+      const x=-q.w/2+dx*(i+.5);
+      const socket=mesh(new THREE.CircleGeometry(.73,16),new THREE.MeshBasicMaterial({color:0x211b39,transparent:true,opacity:.62,depthWrite:false}),x,.035,0,root);
+      socket.rotation.x=-Math.PI/2;
+      const o=mesh(gemGeos[i%3],spikeMat,x,0,0,root);o.scale.set(.80,0,.80);
+      o.rotation.y=i*.76;
+      spikes.push({x,o,height:0,rad:.80});
+    }
+    rows.push({q,z,period,offset,root,spikes,markerMat,edgeMat,phase:'safe',height:0});
+  }
+  spikeRow(hall,-28.85,4.7,.2);
+  spikeRow(hall,-34.1,4.9,2.1);
+  spikeRow(gallery,-80.55,4.65,1.2);
+  spikeRow(gallery,-86.0,4.85,3.1);
+  const sealMat=M(0x6efcd3,{emissive:0x28ce9e,emissiveIntensity:.9,metalness:.16,roughness:.4});
+  const seal=mesh(new THREE.TorusGeometry(1.65,.073,9,52),sealMat,0,.045,0,mid.group);seal.rotation.x=-Math.PI/2;
+  const inner=mesh(new THREE.TorusGeometry(1.14,.035,8,40),sealMat,0,.049,0,mid.group);inner.rotation.x=-Math.PI/2;
+  const portal=makePortal(scene,0,end.top+1.8,-110.5,1.75);
+  const speckCount=mobile?55:95,points=new Float32Array(speckCount*3),speckSeeds=[];
+  for(let i=0;i<speckCount;i++)speckSeeds.push([r(-16,16),r(1.8,17.0),r(-131,15),r(0,6.28)]);
+  const pointGeo=new THREE.BufferGeometry();pointGeo.setAttribute('position',new THREE.BufferAttribute(points,3));
+  const dust=new THREE.Points(pointGeo,new THREE.PointsMaterial({color:0x9edaff,size:.078,transparent:true,opacity:.57,depthWrite:false}));scene.add(dust);
+  // Bake repetitive static scenery into instances, not movable gemstone decks,
+  // collision spikes, animated water, glowing sprites or the finish gate.
+  scene.updateMatrixWorld(true);
+  const batches=new Map();
+  for(const root of staticRoots)root.traverse(o=>{
+    if(!o.isMesh||!shared.has(o.geometry)||Array.isArray(o.material))return;
+    const k=o.geometry.uuid+':'+o.material.uuid;
+    if(!batches.has(k))batches.set(k,[]);batches.get(k).push(o);
+  });
+  for(const list of batches.values()){
+    if(list.length<4)continue;
+    const first=list[0],batch=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+    list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,caveGeo,platforms,rows,pools,glows,water,waterTex,bump,dust,speckSeeds,portal,sealMat,
+    checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
+}
+function crystalPoseAt(q,time){
+  if(q.type!=='lift'&&q.type!=='drift')return {x:q.baseX,top:q.baseTop};
+  const f=time*Math.PI*2/q.period+q.phase;
+  return q.type==='lift'?{x:q.baseX+.23*Math.sin(f*.8),top:q.baseTop+q.amp*Math.sin(f)}:
+    {x:q.baseX+q.amp*Math.sin(f),top:q.baseTop+.20*Math.sin(f*1.17+.4)};
+}
+function crystalPlatformPose(q,time,reset=false){
+  const pose=crystalPoseAt(q,time);
+  q.prevX=reset?pose.x:q.x;q.prevTop=reset?pose.top:q.top;
+  q.x=pose.x;q.top=pose.top;q.dx=q.x-q.prevX;q.dy=q.top-q.prevTop;
+  q.group.position.set(q.x,q.top,q.z);
+}
+function crystalInside(q,x,z){return Math.abs(x-q.x)<=q.w/2+.12&&Math.abs(z-q.z)<=q.d/2+.12;}
+function crystalRowPose(q,time){
+  // A predictable safe → warning → rising → active → retracting cycle.
+  const age=((time+q.offset)%q.period+q.period)%q.period;
+  const warning=q.period-2.45,rise=q.period-1.60,fall=q.period-.40;
+  q.phase=age<warning?'safe':age<rise?'warning':age<fall?'active':'retracting';
+  const frac=age<rise?0:age<rise+.30?clamp((age-rise)/.30,0,1):age<fall?1:clamp((q.period-age)/.40,0,1);
+  q.height=2.69*frac;
+  q.markerMat.color.setHex(q.phase==='safe'?0x635a9f:q.phase==='warning'?0xffc251:0xdf68ff);
+  q.edgeMat.color.setHex(q.phase==='safe'?0x9e8dd4:q.phase==='warning'?0xffd377:0xf4a3ff);
+  q.markerMat.opacity=q.phase==='safe'?.22:q.phase==='warning'?.38+.12*Math.sin(age*28):.49;
+  q.edgeMat.opacity=q.phase==='safe'?.55:.96;
+  for(const s of q.spikes){
+    s.height=q.height;s.o.visible=q.height>.018;s.o.scale.y=Math.max(.001,q.height);
+  }
+}
+function crystalCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.9,11.2));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8.7));
+  camera.lookAt(player.position.x,player.position.y+.36,player.position.z-3.2);
+}
+function crystalRespawn(reason=''){
+  const c=crystal,q=c.platforms[c.checkpoint];
+  resetMotion();c.courseTime=0;
+  c.platforms.forEach(p=>crystalPlatformPose(p,0,true));c.rows.forEach(p=>crystalRowPose(p,0));
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=.85;c.passed=q.i;
+  c.sealMat.color.setHex(c.checkpoint?0xb8ffe7:0x6efcd3);
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Gemstone Sanctuary':'Checkpoint: Cave Entrance';
+  $('score').textContent='Crystal ledges: '+c.passed+' / 11';
+  $('pressStatus').style.display='none';crystalCamera(0,true);
+  if(reason){sound(186,90,.29,'triangle');announce(reason+' Back to your checkpoint!',2200);}
+}
+function enterCrystal(){
+  if(!crystal)crystal=createCrystal();
+  world='crystal';playing=true;crystal.checkpoint=0;
+  crystal.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Crystal Caverns';setTouchMode('jump');
+  crystalRespawn();sound(295,860,.40,'triangle');
+  announce('CRYSTAL CAVERNS! Time the rising crystals and leap between moving gemstone ledges.',4300);
+}
+function updateCrystal(dt,t){
+  const c=crystal,p=player.position;animatePortal(c.portal,t);
+  c.waterTex.offset.set((t*.01)%1,(t*.018)%1);c.bump.offset.set((t*-.017)%1,(t*.024)%1);
+  for(const item of c.pools){const s=1+.018*Math.sin(t*1.4+item.phase);item.o.scale.set(item.x*s,item.z*s,1);}
+  for(const item of c.glows){const f=.94+.064*Math.sin(t*1.5+item.phase);item.o.scale.set(item.s*f,item.s*f,1);item.o.material.opacity=.31+.05*Math.sin(t*1.6+item.phase);}
+  const attr=c.dust.geometry.attributes.position;
+  c.speckSeeds.forEach(([x,y,z,phase],i)=>attr.setXYZ(i,x+.30*Math.sin(t*.39+phase),y+.24*Math.sin(t*.53+phase),z+.55*Math.cos(t*.26+phase)));
+  attr.needsUpdate=true;
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.platforms.forEach(q=>crystalPlatformPose(q,c.courseTime));
+  c.rows.forEach(q=>crystalRowPose(q,c.courseTime));
+  if(c.grounded>=0){
+    const q=c.platforms[c.grounded];p.x+=q.dx;p.y+=q.dy;
+  }
+  const input=movementInput(),moving=input.lengthSq()>0;
+  c.velocity.lerp(input.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(220,515,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25,previousGround=c.grounded;
+  p.addScaledVector(c.velocity,dt);c.verticalVelocity-=16.7*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    let land=null,high=-Infinity;
+    for(const q of c.platforms){
+      if(!crystalInside(q,p.x,p.z))continue;
+      // Stay attached to a descending ledge, but never snap onto a ledge above
+      // the player's feet or across a gap.
+      if((q.i===previousGround||oldFeet>=Math.min(q.prevTop,q.top)-.12)&&p.y-1.25<=q.top+.002&&q.top>high){land=q;high=q.top;}
+    }
+    if(land){
+      p.y=high+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.13;
+      if(land.i>c.passed)c.passed=land.i;
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.sealMat.color.setHex(0xb8ffe7);
+        $('checkpoint').textContent='Checkpoint: Gemstone Sanctuary';
+        announce('GEMSTONE SANCTUARY CHECKPOINT SAVED!',2200);sound(450,1100,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(220,515,.16,'triangle');}
+    }
+  }
+  if(c.invulnerable<=0){
+    for(const q of c.rows){
+      if(q.height<.14||Math.abs(p.z-q.z)>1.24)continue;
+      const feet=p.y-1.25-q.q.top,head=p.y+1.30-q.q.top;
+      for(const s of q.spikes){
+        // Match the tapered visible faceted crystal. Near its tip the
+        // collision radius shrinks along with the pointed mesh.
+        const f=clamp(feet/Math.max(.01,s.height),0,1);
+        const rad=s.rad*(f>.86?Math.max(.10,(1-f)/.14*.59):f>.66?lerp(1,.59,(f-.66)/.20):1);
+        if(feet<s.height-.035&&head>.02&&Math.hypot(p.x-s.x,p.z-q.z)<rad+.37){
+          crystalRespawn('A rising crystal caught you!');return;
+        }
+      }
+    }
+  }
+  if(p.y-1.25<-.04||Math.abs(p.x)>19||p.z>17||p.z<-118){
+    crystalRespawn('You fell into the underground lake!');return;
+  }
+  $('score').textContent='Crystal ledges: '+c.passed+' / 11';
+  const warning=c.rows.some(q=>q.phase==='warning'&&Math.abs(p.z-q.z)<5.2);
+  const danger=c.rows.some(q=>q.height>.14&&Math.abs(p.z-q.z)<4.1);
+  $('pressStatus').style.display=warning||danger?'block':'none';
+  if(warning)$('pressStatus').textContent='CRYSTALS CHARGING — GET READY!';
+  else if(danger)$('pressStatus').textContent='CRYSTAL SPIKES — WAIT OR JUMP!';
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.15:(moving?-.12:0),1-Math.exp(-dt*14));
+  body.rotation.z=lerp(body.rotation.z,0,1-Math.exp(-dt*8));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.69:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
     playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
-    announce('PIRATE’S COVE COMPLETE!',2400);sound(390,1300,.4,'triangle');
+    announce('CRYSTAL CAVERNS COMPLETE!',2400);sound(400,1320,.4,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Twelve Worlds Complete!';
-      $('instructions').textContent='You reached the pirate treasure! 12 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Crystal Caverns';
+      $('menuTitle').textContent='Thirteen Worlds Complete!';
+      $('instructions').textContent='You discovered the heart of the caverns! 13 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Tiny Trouble';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  pirateCamera(dt);
+  crystalCamera(dt);
 }
 
 
@@ -8110,7 +8540,8 @@ const developerWorlds=[
   {key:'tomb',name:'Pharaoh’s Tomb',start:enterTomb},
   {key:'sky',name:'Sky Kingdom',start:enterSky},
   {key:'tornado',name:'Tornado Alley',start:enterTornado},
-  {key:'pirate',name:'Pirate’s Cove',start:enterPirate}
+  {key:'pirate',name:'Pirate’s Cove',start:enterPirate},
+  {key:'crystal',name:'Crystal Caverns',start:enterCrystal}
 ];
 const developerButtons=[];
 function closeDeveloper(restoreFocus=true){
@@ -8229,6 +8660,8 @@ function animate(){
     updateTornado(dt,t);
   }else if(world==='pirate'){
     updatePirate(dt,t);
+  }else if(world==='crystal'){
+    updateCrystal(dt,t);
   }
 
   renderer.render(
@@ -8241,7 +8674,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:pirate.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:world==='pirate'?pirate.scene:crystal.scene,
     camera
   );
 }
