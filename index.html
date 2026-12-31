@@ -104,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.9.0</div>
+  <div id="version">Version 1.9.1</div>
 </div>
 
 <div id="message"></div>
@@ -141,7 +141,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.9.0</small>
+  <small>Version 1.9.1</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -6903,11 +6903,11 @@ function updateSky(dt,t){
 let tornado=null;
 function createTornado(){
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x607581);
-  scene.fog=new THREE.FogExp2(0x788a91,.0095);
-  scene.add(new THREE.HemisphereLight(0xd8e7ec,0x586b50,1.75));
-  const key=new THREE.DirectionalLight(0xe5e9d9,1.9);key.position.set(-22,31,17);scene.add(key);
-  const fill=new THREE.DirectionalLight(0x8baac2,.65);fill.position.set(26,12,-28);scene.add(fill);
+  scene.background=new THREE.Color(0x697984);
+  scene.fog=new THREE.FogExp2(0x7b8890,.0095);
+  scene.add(new THREE.HemisphereLight(0xd2e0e9,0x52624d,1.52));
+  const key=new THREE.DirectionalLight(0xdde5e5,1.62);key.position.set(-22,31,17);scene.add(key);
+  const fill=new THREE.DirectionalLight(0x9ab3c7,.72);fill.position.set(26,12,-28);scene.add(fill);
   let seed=729731;
   const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const r=(a,b)=>a+(b-a)*rnd();
@@ -6927,16 +6927,77 @@ function createTornado(){
   function cone(parent,mat,x,y,z,radius,h,rx=0,ry=0,rz=0){
     const o=mesh(cones,mat,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
   }
+  function hashNoise(x,y,seed=0){
+    let h=Math.imul(x+374761393,668265263)^Math.imul(y+1376312589,2246822519)^seed;
+    h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;
+  }
+  function smoothNoise(x,y,period=0,seed=0){
+    const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+    const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+    const wrap=n=>period?((n%period)+period)%period:n;
+    const A=hashNoise(wrap(ix),iy,seed),B=hashNoise(wrap(ix+1),iy,seed);
+    const C=hashNoise(wrap(ix),iy+1,seed),D=hashNoise(wrap(ix+1),iy+1,seed);
+    return lerp(lerp(A,B,u),lerp(C,D,u),v);
+  }
+  function fbm(x,y,p=0,seed=0){
+    let v=0,weight=.53,sum=0;
+    for(let i=0;i<5;i++){v+=smoothNoise(x,y,p,seed+i*131)*weight;sum+=weight;x*=2;y*=2;p*=2;weight*=.49;}
+    return v/sum;
+  }
+  // Seamless equirectangular storm sky: dark rolling cloud anvils overhead,
+  // mottled lower scud and a narrow pale horizon, rather than floating blobs.
+  const skyCanvas=document.createElement('canvas');
+  const skyW=mobile?768:1024,skyH=mobile?384:512;
+  skyCanvas.width=skyW;skyCanvas.height=skyH;
+  const skyCtx=skyCanvas.getContext('2d'),skyImg=skyCtx.createImageData(skyW,skyH);
+  for(let y=0;y<skyH;y++)for(let x=0;x<skyW;x++){
+    const u=x/skyW,v=y/skyH;
+    const warp=smoothNoise(u*8,v*6,8,122)*1.5;
+    const billow=fbm(u*10,v*7+warp,10,321);
+    const fine=fbm(u*22,v*13+warp,22,731);
+    const horizon=Math.exp(-Math.pow((v-.52)/.13,2));
+    const storm=clamp((billow*.78+fine*.22-.32)*2.3,0,1);
+    const upper=clamp((.54-v)*2.1,0,1);
+    const light=clamp(.20+(.67-storm)*.52+horizon*.31-upper*.11,0,1);
+    const streak=Math.max(0,smoothNoise(u*35,v*2.6,35,99)-.58)*horizon*50;
+    const rgb=[36+light*116+streak,47+light*119+streak,60+light*122+streak*.85];
+    const i=(y*skyW+x)*4;
+    for(let k=0;k<3;k++)skyImg.data[i+k]=clamp(rgb[k],0,255);
+    skyImg.data[i+3]=255;
+  }
+  skyCtx.putImageData(skyImg,0,0);
+  const weatherTex=new THREE.CanvasTexture(skyCanvas);weatherTex.colorSpace=THREE.SRGBColorSpace;
+  const skyDome=mesh(new THREE.SphereGeometry(230,48,24),new THREE.MeshBasicMaterial({
+    map:weatherTex,side:THREE.BackSide,depthWrite:false,fog:false,toneMapped:false
+  }),0,0,-62,scene);
+  skyDome.renderOrder=-50;skyDome.frustumCulled=false;
+  // Repeatable flowing cloud noise used by the translucent funnel shader.
+  const noiseCanvas=document.createElement('canvas');noiseCanvas.width=noiseCanvas.height=256;
+  const nc=noiseCanvas.getContext('2d'),ni=nc.createImageData(256,256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const u=x/256,v=y/256;
+    // Periodic both directions: blend shifted tiles at the vertical seam.
+    const a1=fbm(u*8,v*8,8,991),b1=fbm(u*8,(v-1)*8,8,991);
+    const smooth=v*v*(3-2*v);
+    const n=lerp(a1,b1,smooth);
+    const i=(y*256+x)*4,val=clamp(255*(n*.92+.04),0,255);
+    ni.data[i]=ni.data[i+1]=ni.data[i+2]=val;ni.data[i+3]=255;
+  }
+  nc.putImageData(ni,0,0);
+  const funnelNoise=new THREE.CanvasTexture(noiseCanvas);funnelNoise.wrapS=funnelNoise.wrapT=THREE.RepeatWrapping;
   function tex(base,kind){
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
-    const ctx=canvas.getContext('2d'),img=ctx.createImageData(128,128);
-    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
-      let n=(rnd()-.5)*(kind==='asphalt'?38:25)+Math.sin(x*.39+y*.12)*4;
+    const canvas=document.createElement('canvas');const size=256;canvas.width=canvas.height=size;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      let n=(rnd()-.5)*(kind==='asphalt'?44:25)+Math.sin(x*.39+y*.12)*4;
+      n+=(fbm(x/28,y/28,0,31)-.5)*(kind==='asphalt'?39:24);
+      if(kind==='asphalt')n+=rnd()>.976?32:0;
+      if(kind==='bark')n+=Math.sin(x*.38+Math.sin(y*.07)*2)*14+Math.sin(x*.85)*5;
       if(kind==='wood'){
         n+=Math.sin(x*.43+Math.sin(y*.1)*.9)*6;
         if(x%16<2)n-=29;
       }else if(kind==='grass')n+=Math.sin(x*.43)*8+Math.sin(y*.41)*4;
-      const i=(y*128+x)*4;
+      const i=(y*size+x)*4;
       for(let j=0;j<3;j++)img.data[i+j]=clamp(base[j]+n,0,255);
       img.data[i+3]=255;
     }
@@ -6944,15 +7005,15 @@ function createTornado(){
     const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
     t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
   }
-  const asphalt=M(0xcbd4d6,{map:tex([66,75,78],'asphalt')});
+  const asphalt=M(0xd0d5d6,{map:tex([70,76,79],'asphalt'),roughness:.47,metalness:.09});
   const grass=M(0xd1dfbb,{map:tex([89,111,65],'grass')});
   const dirt=M(0x776e51,{map:tex([129,113,83],'dirt')});
-  const mud=M(0x514c40),puddle=M(0x647e83,{roughness:.34,metalness:.12});
+  const mud=M(0x514c40),puddle=new THREE.MeshPhysicalMaterial({color:0x536773,roughness:.23,metalness:.20,clearcoat:.72,clearcoatRoughness:.19});
   const paint=M(0xe6dd9f),white=M(0xdfe1d8),concrete=M(0xa5aeb0);
   const wood=M(0xbbad94,{map:tex([141,100,69],'wood')});
   const barnRed=M(0xa44c3c,{map:tex([181,109,80],'wood')});
   const roof=M(0x4a5b64,{metalness:.2}),steel=M(0xb6c7c8,{roughness:.54,metalness:.35});
-  const bark=M(0x665139),leaf=M(0x526b48),leaf2=M(0x7d8f58),goldCrop=M(0xc0ad65);
+  const bark=M(0xb1a08b,{map:tex([91,69,48],'bark')});const leaf=M(0x405d3b),leaf2=M(0x61794b),goldCrop=M(0xb6a36a);
   const amber=M(0xe8ad43),black=M(0x34383b),green=M(0x2cd6a3,{emissive:0x106541,emissiveIntensity:.7});
   const cloudDark=M(0x576773),cloudMid=M(0x75858d),cloudLight=M(0x899a9e);
   // Raised two-lane county road: exact surface y=0. Grass shoulders lead
@@ -6961,7 +7022,26 @@ function createTornado(){
   const ground=box(terrain,grass,0,-.56,-65,156,1.0,175);
   ground.material=grass.clone();const groundMap=grass.map.clone();groundMap.repeat.set(34,42);groundMap.needsUpdate=true;ground.material.map=groundMap;
   const road=box(terrain,asphalt,0,-.19,-63,13.6,.38,150);
-  road.material=asphalt.clone();const roadMap=asphalt.map.clone();roadMap.repeat.set(4,43);roadMap.needsUpdate=true;road.material.map=roadMap;
+  road.material=asphalt.clone();const roadMap=asphalt.map.clone();roadMap.repeat.set(4,37);roadMap.needsUpdate=true;road.material.map=roadMap;
+  // A subtle surface bump makes wet asphalt aggregate catch the light.
+  road.material.bumpMap=roadMap;road.material.bumpScale=.023;
+  const wetPatches=[],wetGlints=[];
+  function wetPatch(x,z,wide,long){
+    const shape=new THREE.Shape();
+    for(let j=0;j<=24;j++){
+      const angle=j/24*Math.PI*2,rough=.8+.16*Math.sin(angle*4+x)+.07*Math.cos(angle*7+z);
+      const px=Math.cos(angle)*wide*rough,pz=Math.sin(angle)*long*rough;
+      if(j===0)shape.moveTo(px,pz);else shape.lineTo(px,pz);
+    }
+    const geometry=new THREE.ShapeGeometry(shape,12);
+    const mat=new THREE.MeshPhysicalMaterial({color:0x697d87,roughness:.14,metalness:.21,
+      clearcoat:1,clearcoatRoughness:.12,transparent:true,opacity:.56,depthWrite:false});
+    const o=mesh(geometry,mat,x,.020,z,scene);o.rotation.x=-Math.PI/2;
+    // A small long reflection gives the patch a silver storm-sky sheen.
+    const ref=ell(terrain,new THREE.MeshBasicMaterial({color:0xbccbd0,transparent:true,opacity:.18,depthWrite:false}),
+      x,.027,z,wide*.21,.004,long*.63);
+    wetPatches.push({o,x,z,wide,long});wetGlints.push(ref);
+  }
   for(const side of [-1,1]){
     box(terrain,dirt,side*7.65,-.115,-63,1.70,.23,150);
     box(terrain,paint,side*6.47,.008,-63,.11,.016,149.8);
@@ -6976,21 +7056,59 @@ function createTornado(){
     box(terrain,paint,-.13,.009,z,.11,.017,2.45);
     box(terrain,paint,.13,.009,z,.11,.017,2.45);
   }
-  // Shallow rain puddles and road cracks are decoration, never hidden hazards.
-  for(let i=0;i<20;i++){
-    ell(terrain,puddle,r(-5.4,5.4),.014,r(-130,8),r(.22,.8),.012,r(.5,1.8));
+  // Irregular water pooling, weathered seam repairs and fine asphalt cracks.
+  // All surfaces remain non-solid decoration above the original flat road.
+  for(let i=0;i<(mobile?24:36);i++)wetPatch(r(-5.45,5.45),r(-130,8),r(.24,.92),r(.55,2.15));
+  const crackPos=[];
+  for(let i=0;i<36;i++){
+    let x=r(-6.0,6.0),z=r(-133,9);
+    for(let k=0;k<5;k++){const nx=x+r(-.18,.18),nz=z+r(.13,.32);crackPos.push(x,.018,z,nx,.018,nz);x=nx;z=nz;}
+  }
+  const crackGeo=new THREE.BufferGeometry();crackGeo.setAttribute('position',new THREE.Float32BufferAttribute(crackPos,3));
+  scene.add(new THREE.LineSegments(crackGeo,new THREE.LineBasicMaterial({color:0x313b3e,transparent:true,opacity:.68})));
+  const rippleMarks=[];
+  for(let i=0;i<(mobile?17:30);i++){
+    const patch=wetPatches[i%wetPatches.length];
+    const ring=mesh(new THREE.RingGeometry(.86,1,18),new THREE.MeshBasicMaterial({color:0xc0d0d8,transparent:true,opacity:.25,side:THREE.DoubleSide,depthWrite:false}),
+      patch.x+r(-patch.wide*.27,patch.wide*.27),.031,patch.z+r(-patch.long*.26,patch.long*.26),scene);
+    ring.rotation.x=-Math.PI/2;rippleMarks.push({ring,phase:rnd(),scale:Math.min(.48,patch.wide*.6)});
   }
   // Rural storm landscape, with every solid decoration outside the roadway.
   const farm=groupAt(scene,0,0,0);statics.push(farm);
+  function gabledRoof(g,w,d,h,angle,wall,material){
+    const peak=h+Math.tan(angle)*w*.5;
+    // Closed triangular gable ends, pitched roofing, ridge cap and ribs.
+    const coords=[-w/2,h,0,w/2,h,0,0,peak,0];
+    const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));gg.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,.5,1],2));gg.computeVertexNormals();
+    const gableMat=wall.clone();gableMat.side=THREE.DoubleSide;
+    mesh(gg,gableMat,0,0,d*.5,g);mesh(gg,gableMat,0,0,-d*.5,g);
+    for(const side of [-1,1]){
+      const angleZ=-side*angle,roofWidth=w*.5/Math.cos(angle)+.36;
+      box(g,material,side*w*.25,h+(peak-h)*.5+.08,0,roofWidth,.18,d+.65,0,0,angleZ);
+      box(g,steel,side*(w*.50+.15),h-.03,0,.10,.10,d+.72);
+      const ribs=mobile?4:7;
+      for(let j=0;j<ribs;j++){
+        const z=-d/2+(j+.5)*d/ribs;
+        box(g,steel,side*w*.25,h+(peak-h)*.5+.19,z,roofWidth-.10,.025,.032,0,0,angleZ);
+      }
+    }
+    box(g,steel,0,peak+.135,0,.17,.15,d+.72);
+  }
   function barn(x,z,w,d,h){
     const g=groupAt(farm,x,0,z);
     box(g,barnRed,0,h*.5,0,w,h,d);
+    gabledRoof(g,w,d,h,.42,barnRed,roof);
     for(const dx of [-1,1]){
-      const roofAngle=dx*.42;
-      box(g,roof,dx*w*.25,h+.66,0,w*.57,.26,d+.55,0,0,roofAngle);
-      box(g,white,dx*(w/2-.10),h*.50,d*.5+.035,.16,h,.12);
+      box(g,white,dx*(w/2-.10),h*.50,d*.5+.045,.16,h,.12);
+      box(g,white,dx*(w/2-.10),h*.50,-d*.5-.045,.16,h,.12);
+      box(g,concrete,dx*(w*.5+.05),.21,0,.10,.42,d);
+      for(let j=0;j<3;j++){
+        const z=-d*.32+j*d*.32;
+        box(g,black,dx*(w/2+.047),h*.68,z,.055,.79,.92);
+        box(g,white,dx*(w/2+.082),h*.68,z,.04,.09,1.04);
+        box(g,white,dx*(w/2+.082),h*.68,z,.04,.87,.085);
+      }
     }
-    box(g,roof,0,h+.97,0,.16,.18,d+.65);
     box(g,black,0,h*.33,d*.5+.045,w*.45,h*.65,.12);
     for(const dx of [-1,1]){
       box(g,barnRed,dx*w*.112,h*.33,d*.5+.11,w*.21,h*.63,.12);
@@ -6998,6 +7116,12 @@ function createTornado(){
       box(g,white,dx*w*.112,h*.33,d*.5+.185,w*.24,.13,.02,0,0,-dx*.97);
     }
     box(g,white,0,h*.72,d*.5+.10,w*.26,.12,.12);
+    for(const side of [-1,1]){
+      box(g,black,side*w*.21,h*.42,d*.5+.055,w*.12,.65,.065);
+      box(g,white,side*w*.21,h*.42,d*.5+.10,w*.15,.09,.055);
+      box(g,white,side*w*.21,h*.42,d*.5+.10,.08,.74,.055);
+      box(g,steel,side*w*.055,h*.29,d*.5+.24,.07,.20,.09);
+    }
     return g;
   }
   function silo(x,z,h){
@@ -7013,22 +7137,42 @@ function createTornado(){
   function house(x,z){
     const g=groupAt(farm,x,0,z);
     box(g,concrete,0,1.65,0,6,3.3,6);
+    gabledRoof(g,6,6,3.3,.38,concrete,roof);
+    for(let row=0;row<10;row++){
+      box(g,white,0,.22+row*.30,3.008,5.95,.035,.016);
+      box(g,white,0,.22+row*.30,-3.008,5.95,.035,.016);
+    }
     for(const side of [-1,1]){
-      box(g,roof,side*1.5,3.95,0,3.4,.20,6.7,0,0,side*.38);
       box(g,black,side*1.7,1.92,3.04,.85,1.0,.08);
       box(g,white,side*1.7,1.92,3.095,.11,1.0,.035);
       box(g,white,side*1.7,1.92,3.105,.85,.11,.03);
     }
     box(g,wood,0,1.10,3.04,1.05,2.2,.10);
-    box(g,barnRed,-1.6,4.50,-1.5,.63,1.8,.70);
+    box(g,white,0,2.27,3.16,1.35,.13,.11);
+    box(g,concrete,0,.17,3.42,1.45,.34,.63);
+    box(g,steel,.36,1.05,3.12,.06,.10,.05);
+    box(g,barnRed,-1.6,4.52,-1.5,.63,1.8,.70);
+    box(g,roof,-1.6,5.46,-1.5,.75,.14,.82);
   }
   house(20,-10);house(-22,-70);house(21,-123);
+  function link(parent,mat,a,b,rad){
+    const d=b.clone().sub(a),len=d.length(),mid=a.clone().addScaledVector(d,.5);
+    const o=cyl(parent,mat,mid.x,mid.y,mid.z,rad,len);
+    o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return o;
+  }
   function tree(x,z,size,lean){
     const g=groupAt(farm,x,0,z);g.scale.setScalar(size);g.rotation.z=lean;
-    cyl(g,bark,0,1.65,0,.20,3.3);
-    ell(g,leaf,0,3.5,0,1.48,1.58,1.4,stones);
-    ell(g,leaf2,-.8,3.35,.25,.91,1.02,.82,stones);
-    ell(g,leaf,.79,3.8,-.22,1.1,1.15,.85,stones);
+    const bend=lean>0?-1:1;
+    link(g,bark,V(0,-.05,0),V(bend*.12,1.82,.03),.23);
+    link(g,bark,V(bend*.12,1.75,.03),V(bend*.35,3.34,.04),.135);
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5+r(-.32,.32),height=r(2.65,3.7);
+      const tip=V(Math.cos(a)*r(.65,1.30)+bend*.25,height,Math.sin(a)*r(.65,1.13));
+      link(g,bark,V(bend*.18,height-1.14,0),tip,.075);
+      ell(g,i%2?leaf:leaf2,tip.x,tip.y+.29,tip.z,r(.60,.91),r(.65,1.04),r(.53,.84),stones);
+      ell(g,leaf,tip.x+bend*.27,tip.y+.48,tip.z+.16,r(.39,.62),r(.40,.69),r(.39,.61),balls);
+    }
+    ell(g,leaf2,bend*.32,4.02,.05,.83,.92,.81,stones);
   }
   for(let i=0;i<28;i++){const side=i%2?1:-1;tree(side*r(13.4,34),r(-140,15),r(.65,1.45),side*r(.05,.18));}
   // Telephone poles and battered farm fencing.
@@ -7048,23 +7192,48 @@ function createTornado(){
       }
     }
   }
+  // Sagging utility wires and dense, low roadside grasses.
+  const wirePos=[];
+  for(const side of [-1,1])for(const offset of [-.54,.54])for(let z=10;z-14>-142;z-=14){
+    for(let i=0;i<10;i++){
+      const f=i/10,g=(i+1)/10;
+      wirePos.push(side*12.2+offset,5.02-.64*Math.sin(Math.PI*f),z-14*f,
+        side*12.2+offset,5.02-.64*Math.sin(Math.PI*g),z-14*g);
+    }
+  }
+  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wirePos,3));
+  scene.add(new THREE.LineSegments(wg,new THREE.LineBasicMaterial({color:0x333e43})));
+  const tuftCount=mobile?140:250,tuftSeeds=[],tuftPos=new Float32Array(tuftCount*6);
+  for(let i=0;i<tuftCount;i++)tuftSeeds.push([i%2?1:-1,r(10.8,11.5),r(-136,12),r(.18,.45),r(0,1)]);
+  const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.BufferAttribute(tuftPos,3));
+  const tufts=new THREE.LineSegments(tg,new THREE.LineBasicMaterial({color:0x7f8f61,transparent:true,opacity:.86}));
+  tufts.frustumCulled=false;scene.add(tufts);
   // Fields of wheat/corn suggested by repeating textured rows and scattered bales.
   for(const side of [-1,1]){
     for(let row=0;row<9;row++){
       box(farm,row%3?grass:dirt,side*(28+row*1.5),-.012,-72,.68,.035,111);
       for(let j=0;j<9;j++){
         const z=-17-j*11.7+r(-1.3,1.3);
-        box(farm,goldCrop,side*(28+row*1.5),.25,z,.16,.50,.7,0,0,side*.19);
+        const x=side*(28+row*1.5);
+        link(farm,wood,V(x,.02,z),V(x+side*.15,.72,z),.035);
+        ell(farm,goldCrop,x+side*.17,.71,z,.085,.17,.075,balls);
+        box(farm,leaf2,x+side*.10,.42,z,.07,.31,.21,0,0,-side*.51);
       }
     }
     for(let i=0;i<8;i++)cyl(farm,goldCrop,side*r(15,34),.70,r(-139,8),.70,1.15,0,0,Math.PI/2);
   }
-  // Distant low storm clouds and dark wall cloud silhouettes.
-  const clouds=groupAt(scene,0,0,0);statics.push(clouds);
-  for(let i=0;i<(mobile?39:64);i++){
-    const x=r(-66,66),z=r(-155,33),y=r(19,29);
-    ell(clouds,i%3?cloudMid:cloudDark,x,y,z,r(7,15),r(1.4,3.1),r(4,10));
-    if(i%3===0)ell(clouds,cloudLight,x+r(-3,3),y+1.7,z,r(4,8),r(1.7,3.1),r(4,7));
+  // Outlying rolling farmland softens the horizon, only well beyond the
+  // road and all shelter geometry. The procedural sky replaces gray blobs.
+  for(const side of [-1,1]){
+    const hillGeo=new THREE.PlaneGeometry(48,176,24,44);hillGeo.rotateX(-Math.PI/2);
+    const ap=hillGeo.attributes.position;
+    for(let i=0;i<ap.count;i++){
+      const x=ap.getX(i),z=ap.getZ(i),w=clamp((side*x+24)/8,0,1);
+      const height=w*(1.1+Math.sin(z*.10+side)*1.0+Math.sin(x*.21+z*.055)*.7);
+      ap.setY(i,-.12+Math.max(0,height));
+    }
+    ap.needsUpdate=true;hillGeo.computeVertexNormals();
+    mesh(hillGeo,grass,side*54,-.50,-65,scene);
   }
   // Painted safe areas are easy to recognize and suppress tornado gusts
   // while the player stands on them. The shelter structures are beside the
@@ -7116,36 +7285,81 @@ function createTornado(){
   function vortex(z,period,phase,amp,rad){
     const group=groupAt(scene,0,0,z);
     const funnelGeo=new THREE.BufferGeometry();
-    const rings=20,segments=28,H=14.6,verts=[],indices=[],seeds=[];
+    const rings=mobile?23:30,segments=mobile?30:40,H=14.6,verts=[],uvs=[],indices=[],seeds=[];
     for(let j=0;j<=rings;j++){
       const h=j/rings;
       for(let i=0;i<=segments;i++){
         const angle=i/segments*Math.PI*2;
-        verts.push(0,0,0);seeds.push([h,angle]);
+        verts.push(0,0,0);uvs.push(i/segments,h);seeds.push([h,angle]);
         if(j<rings&&i<segments){
           const a=j*(segments+1)+i,b=a+segments+1;
           indices.push(a,b,a+1,a+1,b,b+1);
         }
       }
     }
-    funnelGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));funnelGeo.setIndex(indices);
-    const funnelMat=new THREE.MeshBasicMaterial({color:0x46545c,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
+    funnelGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));
+    funnelGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));funnelGeo.setIndex(indices);
+    // Textured density and rolling streaks, with soft translucent edges.
+    // Uses two repeating noise samples, lightweight on mobile GPUs.
+    const funnelMat=new THREE.ShaderMaterial({
+      uniforms:{uTime:{value:0},uNoise:{value:funnelNoise},uFog:{value:scene.fog.color},uPhase:{value:phase}},
+      transparent:true,side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true,
+      vertexShader:`
+        varying vec2 vUV; varying vec3 vWorld; varying float vDepth;
+        void main(){
+          vUV=uv;vec4 w=modelMatrix*vec4(position,1.0);vWorld=w.xyz;
+          vec4 mv=viewMatrix*w;vDepth=-mv.z;gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader:`
+        uniform sampler2D uNoise;uniform float uTime,uPhase;uniform vec3 uFog;
+        varying vec2 vUV;varying vec3 vWorld;varying float vDepth;
+        void main(){
+          float h=vUV.y;
+          vec2 a=vec2(vUV.x*3.0-h*.57-uTime*.13+uPhase*.23,h*2.65-uTime*.13);
+          float n=texture2D(uNoise,a).r;
+          float n2=texture2D(uNoise,vec2(vUV.x*7.0+h*.85-uTime*.23,h*5.6+uTime*.05)).r;
+          float streak=sin((vUV.x*6.0+h*4.8-uTime*.4)*6.2831853)*.08;
+          float density=smoothstep(.27,.79,n*.67+n2*.33+streak);
+          vec3 dark=vec3(.085,.112,.131);
+          vec3 pale=vec3(.38,.44,.46);
+          vec3 dust=vec3(.37,.31,.23);
+          float shading=.4+.6*max(0.,cos(vUV.x*6.2831853+.7));
+          vec3 col=mix(dark,pale,clamp(n*.81+n2*.20+shading*.18,0.,1.));
+          col=mix(col,dust,pow(1.-h,8.)*.57);
+          float fade=smoothstep(0.,.035,h)*(1.-smoothstep(.84,1.,h));
+          float alpha=clamp((.16+density*.50)*fade,.0,.66);
+          float fog=1.-exp(-.0095*.0095*vDepth*vDepth);
+          col=mix(col,uFog,clamp(fog,0.,1.));
+          gl_FragColor=vec4(col,alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
     const funnel=mesh(funnelGeo,funnelMat,0,0,0,group);funnel.frustumCulled=false;
-    const n=mobile?165:280,particleSeeds=[],positions=new Float32Array(n*3);
-    for(let i=0;i<n;i++)particleSeeds.push([rnd(),r(0,Math.PI*2),r(.66,1.31),r(.2,.65)]);
+    const n=mobile?190:350,particleSeeds=[],positions=new Float32Array(n*3),particleColors=new Float32Array(n*3);
+    for(let i=0;i<n;i++){
+      particleSeeds.push([rnd(),r(0,Math.PI*2),r(.69,1.22),r(.2,.65)]);
+      const grey=r(.48,.79);particleColors.set([grey*.95,grey,grey*1.02],i*3);
+    }
     const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
-    const points=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xd3d8d3,map:puff,size:mobile?.76:.88,transparent:true,opacity:.69,depthWrite:false,sizeAttenuation:true}));
+    dustGeo.setAttribute('color',new THREE.BufferAttribute(particleColors,3));
+    const points=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc2cbd0,vertexColors:true,map:puff,size:mobile?.72:.84,transparent:true,opacity:.64,depthWrite:false,sizeAttenuation:true}));
     points.frustumCulled=false;group.add(points);
+    const groundSeeds=[],groundPos=new Float32Array((mobile?46:85)*3);
+    for(let i=0;i<groundPos.length/3;i++)groundSeeds.push([rnd(),r(0,Math.PI*2),r(.7,1.35)]);
+    const groundGeo=new THREE.BufferGeometry();groundGeo.setAttribute('position',new THREE.BufferAttribute(groundPos,3));
+    const groundDust=new THREE.Points(groundGeo,new THREE.PointsMaterial({color:0xb09c7a,map:puff,size:mobile?.66:.91,transparent:true,opacity:.49,depthWrite:false}));
+    groundDust.frustumCulled=false;group.add(groundDust);
     const spiralCount=mobile?8:15,spinParts=[];
     for(let i=0;i<spiralCount;i++){
       const obj=box(group,i%3?wood:roof,0,0,0,r(.20,.55),r(.08,.20),r(.15,.55));
       spinParts.push({obj,f:r(0,1),angle:r(0,Math.PI*2),scale:r(.85,1.3)});
     }
-    const dustMat=new THREE.MeshBasicMaterial({color:0xc1a77b,transparent:true,opacity:.32,depthWrite:false});
+    const dustMat=new THREE.MeshBasicMaterial({color:0x9d8f77,transparent:true,opacity:.19,depthWrite:false});
     const circle=mesh(new THREE.RingGeometry(rad*.83,rad*2.02,48),dustMat,0,.060,0,group);circle.rotation.x=-Math.PI/2;
-    const ring=mesh(new THREE.TorusGeometry(rad,.065,6,44),new THREE.MeshBasicMaterial({color:0xeabe7e,transparent:true,opacity:.62,depthWrite:false}),0,.082,0,group);
+    const ring=mesh(new THREE.TorusGeometry(rad,.065,6,44),new THREE.MeshBasicMaterial({color:0xd0b384,transparent:true,opacity:.46,depthWrite:false}),0,.082,0,group);
     ring.rotation.x=-Math.PI/2;
-    vortices.push({group,funnel,points,seeds,particleSeeds,spinParts,z,period,phase,amp,rad,H,x:0});
+    vortices.push({group,funnel,points,seeds,particleSeeds,groundDust,groundSeeds,spinParts,z,period,phase,amp,rad,H,x:0});
   }
   vortex(-23.0,8.4,.20,10.25,1.82);
   vortex(-42.0,7.7,2.20,10.5,1.92);
@@ -7171,10 +7385,10 @@ function createTornado(){
   debrisLane(-65.5,5.5,2.1,1,'hay');
   debrisLane(-89.5,4.7,.35,1,'plank');
   // Rain/swept mist streaks are confined to nearby playable region.
-  const rainCount=mobile?150:280,rainSeeds=[],rainPos=new Float32Array(rainCount*6);
+  const rainCount=mobile?185:350,rainSeeds=[],rainPos=new Float32Array(rainCount*6);
   for(let i=0;i<rainCount;i++)rainSeeds.push([r(-12,12),r(0,11),r(-144,15),r(5,10)]);
   const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
-  const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc7dce4,transparent:true,opacity:.30,depthWrite:false}));
+  const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc7dce4,transparent:true,opacity:.27,depthWrite:false}));
   rain.frustumCulled=false;scene.add(rain);
   // Rescue portal, framed by a roadside emergency-response base.
   const portal=makePortal(scene,0,1.65,-131,1.85);
@@ -7208,17 +7422,18 @@ function createTornado(){
     list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
     batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
   }
-  return {scene,vortices,debris,logs,shelters,checkpoint,portal,labels,rain,rainSeeds,
+  return {scene,vortices,debris,logs,shelters,checkpoint,portal,labels,rain,rainSeeds,rippleMarks,tufts,tuftSeeds,skyDome,
     saved:false,courseTime:0,velocity:V(),verticalVelocity:0,grounded:true,coyoteTime:.13,jumpBuffer:0,invulnerable:0,wind:V(),passed:0};
 }
 function tornadoVortexX(q,time){return q.amp*Math.sin(time*Math.PI*2/q.period+q.phase);}
 function tornadoVortexPose(q,time){
   q.x=tornadoVortexX(q,time);q.group.position.x=q.x;
+  q.funnel.material.uniforms.uTime.value=time;
   const fp=q.funnel.geometry.attributes.position;
   q.seeds.forEach(([h,a],i)=>{
-    const radius=(q.rad*.56+Math.pow(h,1.6)*4.15)*(1+.10*Math.sin(a*3+h*9-time*4));
-    const angle=a+h*5+time*(2.9-h*.8);
-    const lean=Math.sin(h*3+time*.65)*h*1.18;
+    const radius=(q.rad*.57+Math.pow(h,1.75)*4.24)*(1+.105*Math.sin(a*3+h*8-time*3.5)+.055*Math.sin(a*7-h*13+time*2.4));
+    const angle=a+h*4.7+time*(2.9-h*.8);
+    const lean=Math.sin(h*3+time*.65)*h*1.26;
     fp.setXYZ(i,Math.cos(angle)*radius+lean,.20+h*q.H,Math.sin(angle)*radius+Math.sin(h*5+time)*h*.36);
   });fp.needsUpdate=true;
   const pos=q.points.geometry.attributes.position;
@@ -7228,6 +7443,12 @@ function tornadoVortexPose(q,time){
     const radius=(q.rad*.68+Math.pow(h,1.56)*4.35)*s;
     pos.setXYZ(i,Math.cos(angle)*radius+Math.sin(h*3+time*.65)*h*1.18,.18+h*q.H,Math.sin(angle)*radius);
   });pos.needsUpdate=true;
+  const gp=q.groundDust.geometry.attributes.position;
+  q.groundSeeds.forEach(([f,a,k],i)=>{
+    const age=(f+time*.41)%1,angle=a+time*3.5;
+    const radius=q.rad*(.72+age*1.68)*k;
+    gp.setXYZ(i,Math.cos(angle)*radius,.12+Math.pow(age,1.5)*1.35,Math.sin(angle)*radius);
+  });gp.needsUpdate=true;
   for(const b of q.spinParts){
     const h=(b.f+time*.17)%1,angle=b.angle+time*(4.0-h*1.2);
     const radius=(q.rad+Math.pow(h,1.25)*3.6)*b.scale;
@@ -7286,6 +7507,17 @@ function enterTornado(){
 }
 function updateTornado(dt,t){
   const c=tornado,p=player.position;animatePortal(c.portal,t);
+  // Scenic animation only: wind-bent roadside tufts and concentric
+  // rain ripples on irregular puddles. No collision or timing is altered.
+  const tp=c.tufts.geometry.attributes.position;
+  c.tuftSeeds.forEach(([side,x,z,h,f],i)=>{
+    const sway=.13+.085*Math.sin(t*4+f*8+z*.36);
+    tp.setXYZ(i*2,side*x,.04,z);tp.setXYZ(i*2+1,side*x+side*sway,.04+h,z+.10);
+  });tp.needsUpdate=true;
+  for(const item of c.rippleMarks){
+    const age=(t*.93+item.phase)%1,scale=(.08+age*.92)*item.scale;
+    item.ring.scale.setScalar(scale);item.ring.material.opacity=(1-age)*.24;
+  }
   const rain=c.rain.geometry.attributes.position;
   c.rainSeeds.forEach(([x,y,z,v],i)=>{
     const yy=((y-t*v)%11+11)%11,xx=((x+t*1.7+12)%24+24)%24-12;
