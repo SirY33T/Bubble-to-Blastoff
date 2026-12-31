@@ -34,7 +34,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.6.1</div>
+  <div id="version">Version 1.6.2</div>
 </div>
 
 <div id="message"></div>
@@ -65,7 +65,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.6.1</small>
+  <small>Version 1.6.2</small>
 </div>
 
 <script type="module">
@@ -5592,31 +5592,32 @@ function factoryPressPose(q,t){
 }
 function smooth01(x){x=clamp(x,0,1);return x*x*(3-2*x);}
 
-// A local camera cutaway for the stamping corridor. The view is lower
-// and offset to the right of the track, so the press heads and the
-// character are visible together. Only camera-facing structure is
-// faded; press collision geometry, animation and timings never change.
+// Restore the straight-behind chase view. When the skeleton approaches
+// the press aisle, the same camera smoothly moves down and closer,
+// follows him through the machines, and rises back to the original view.
 function factoryCamera(dt,snap=false){
   const c=factory,p=player.position;
-  const enter=smooth01((-p.z-45.5)/5.0);
+  const enter=smooth01((-p.z-50.0)/4.9);
   const leave=smooth01((p.z+82.2)/5.2);
   const blend=enter*leave;
   const narrow=camera.aspect<1;
   const regular=p.clone().add(V(0,5.9,12));
-  const side=V(clamp(p.x+(narrow?5.0:8.4),narrow?3.8:6.8,narrow?8.2:9.6),
-    7.75,p.z+(narrow?8.8:6.6));
-  const desired=regular.lerp(side,blend);
+  // Keep the camera centered directly behind the character, without
+  // rotating to a side view. Cap its height below a raised press head.
+  const low=V(p.x,clamp(p.y+1.15,5.70,6.35),p.z+(narrow?8.0:6.65));
+  const desired=regular.lerp(low,blend);
   if(snap)camera.position.copy(desired);
-  else camera.position.lerp(desired,1-Math.exp(-dt*lerp(7,8,blend)));
+  else camera.position.lerp(desired,1-Math.exp(-dt*lerp(7,9,blend)));
   const regularLook=V(p.x,p.y+.3,p.z-4.1);
-  const corridorLook=V(p.x*.82,clamp(p.y+.38,4.65,6.8),p.z-(narrow?2.1:2.8));
+  const corridorLook=V(p.x,clamp(p.y+.10,4.45,6.5),p.z-(narrow?3.0:3.55));
   camera.lookAt(regularLook.lerp(corridorLook,blend));
-  // The cutaway is display-only. Every press keeps the original
-  // hitbox, moving head, phase duration and floor warning.
+  // Keep the look of the original factory. Fade only individual press
+  // parts that actually block the skeleton; don't dissolve the scenery
+  // across the whole section. The guard continues until the camera
+  // itself is past the last press, including the rise back to normal.
   const obscuring=new Set();
-  if(blend>.025){
-    // Find metalwork between the actual camera and three points on the
-    // skeleton. Fading these parts also handles jumps and lateral motion.
+  const guard=p.z<-48.0&&p.z>-89.0;
+  if(guard){
     const ray=c.cameraRay;
     for(const q of c.presses)q.root.updateMatrixWorld(true);
     const samples=[V(p.x,p.y-.72,p.z),V(p.x,p.y+.38,p.z),V(p.x,p.y+1.51,p.z),
@@ -5627,31 +5628,33 @@ function factoryCamera(dt,snap=false){
       ray.set(camera.position,d.normalize());ray.near=.015;ray.far=len-.10;
       for(const hit of ray.intersectObjects(c.cameraMeshList,false))obscuring.add(hit.object);
     }
+    // If a moving press briefly surrounds the camera itself, treat it
+    // as an occluder too (front-face raycasts may not report inside hits).
+    const local=V(),inv=new THREE.Matrix4();
+    for(const part of c.cameraParts){
+      const obj=part.mesh,geometry=obj.geometry;
+      if(!geometry.boundingBox)geometry.computeBoundingBox();
+      local.copy(camera.position).applyMatrix4(inv.copy(obj.matrixWorld).invert());
+      if(geometry.boundingBox.containsPoint(local))obscuring.add(obj);
+    }
   }
   for(const part of c.cameraParts){
-    // The near pillar and overhead frame open up the view of the aisle.
-    // Keep the active press head opaque unless it obscures the player.
-    let goal=part.nearSide?.13:part.overhead?.32:1;
-    if(obscuring.has(part.mesh))goal=Math.min(goal,part.isHead?.19:.10);
-    // Full protection when a press part is directly in front of the player.
-    const alpha=obscuring.has(part.mesh)?goal:lerp(1,goal,blend);
+    const alpha=obscuring.has(part.mesh)?(part.isHead?.19:.10):1;
     const m=part.mesh.material,transparent=alpha<.995;
     if(m.transparent!==transparent){m.transparent=transparent;m.depthWrite=!transparent;m.needsUpdate=true;}
     m.opacity=alpha;
   }
   c.pressLabel.visible=blend<.70;
-  // A small timing cue tracks the next press even if the original
-  // signal lamp is blocked by a nearby machine. The ground signals
-  // remain synchronized with the real press phase, too.
+  // The live press cue and synchronized ground signals remain unchanged.
   const next=c.presses.find(q=>p.z>=q.z-q.d/2-.40);
-  const hud=$('pressStatus');
-  if(blend>.20&&next){
+  const hud=$('pressStatus'),statusActive=p.z<-48.5&&p.z>-80.0;
+  if(statusActive&&next){
     const n=c.presses.indexOf(next)+1,go=next.phase==='open';
     const text='PRESS '+n+': '+(go?'GO':next.phase==='warning'?'WAIT — closing':'WAIT');
     if(hud.textContent!==text)hud.textContent=text;
     const color=go?'#69ffd0':next.phase==='warning'?'#ffd675':'#ff8a78';
     hud.style.color=color;hud.style.display='block';
-  }else if(blend>.20&&!next){
+  }else if(statusActive&&!next){
     hud.textContent='PRESSES CLEAR';hud.style.color='#69ffd0';hud.style.display='block';
   }else hud.style.display='none';
 }
