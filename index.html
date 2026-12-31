@@ -104,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.8.3</div>
+  <div id="version">Version 1.9.0</div>
 </div>
 
 <div id="message"></div>
@@ -141,7 +141,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.8.3</small>
+  <small>Version 1.9.0</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -1857,6 +1857,7 @@ function clearKeys(){
   if(factory)factory.jumpBuffer=0;
   if(tomb)tomb.jumpBuffer=0;
   if(sky)sky.jumpBuffer=0;
+  if(tornado)tornado.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2188,6 +2189,9 @@ function queueJump(){
     }
     if(world==='sky'&&sky){
       sky.jumpBuffer=.17;
+    }
+    if(world==='tornado'&&tornado){
+      tornado.jumpBuffer=.17;
     }
   }
 
@@ -6887,16 +6891,481 @@ function updateSky(dt,t){
     l.arm.rotation.z=airborne?l.side*.27:l.side*.10;l.leg.rotation.z=0;
   }
   if(c.grounded===12&&p.distanceTo(c.portal.group.position)<2.42){
+    enterTornado();return;
+  }
+  skyCamera(dt);
+}
+
+
+// ========================================
+// WORLD 11: TORNADO ALLEY
+// ========================================
+let tornado=null;
+function createTornado(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x607581);
+  scene.fog=new THREE.FogExp2(0x788a91,.0095);
+  scene.add(new THREE.HemisphereLight(0xd8e7ec,0x586b50,1.75));
+  const key=new THREE.DirectionalLight(0xe5e9d9,1.9);key.position.set(-22,31,17);scene.add(key);
+  const fill=new THREE.DirectionalLight(0x8baac2,.65);fill.position.set(26,12,-28);scene.add(fill);
+  let seed=729731;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.86,...opts});
+  const cubes=new THREE.BoxGeometry(1,1,1),balls=new THREE.SphereGeometry(1,12,9),stones=new THREE.IcosahedronGeometry(1,1);
+  const cylinders=new THREE.CylinderGeometry(1,1,1,12),cones=new THREE.ConeGeometry(1,1,12);
+  const statics=[],shared=new Set([cubes,balls,stones,cylinders,cones]);
+  function box(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubes,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,mat,x,y,z,a,b,c,geo=balls){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(a,b,c);return o;
+  }
+  function cyl(parent,mat,x,y,z,radius,h,rx=0,ry=0,rz=0){
+    const o=mesh(cylinders,mat,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
+  }
+  function cone(parent,mat,x,y,z,radius,h,rx=0,ry=0,rz=0){
+    const o=mesh(cones,mat,x,y,z,parent);o.scale.set(radius,h,radius);o.rotation.set(rx,ry,rz);return o;
+  }
+  function tex(base,kind){
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(128,128);
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+      let n=(rnd()-.5)*(kind==='asphalt'?38:25)+Math.sin(x*.39+y*.12)*4;
+      if(kind==='wood'){
+        n+=Math.sin(x*.43+Math.sin(y*.1)*.9)*6;
+        if(x%16<2)n-=29;
+      }else if(kind==='grass')n+=Math.sin(x*.43)*8+Math.sin(y*.41)*4;
+      const i=(y*128+x)*4;
+      for(let j=0;j<3;j++)img.data[i+j]=clamp(base[j]+n,0,255);
+      img.data[i+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+    const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+  }
+  const asphalt=M(0xcbd4d6,{map:tex([66,75,78],'asphalt')});
+  const grass=M(0xd1dfbb,{map:tex([89,111,65],'grass')});
+  const dirt=M(0x776e51,{map:tex([129,113,83],'dirt')});
+  const mud=M(0x514c40),puddle=M(0x647e83,{roughness:.34,metalness:.12});
+  const paint=M(0xe6dd9f),white=M(0xdfe1d8),concrete=M(0xa5aeb0);
+  const wood=M(0xbbad94,{map:tex([141,100,69],'wood')});
+  const barnRed=M(0xa44c3c,{map:tex([181,109,80],'wood')});
+  const roof=M(0x4a5b64,{metalness:.2}),steel=M(0xb6c7c8,{roughness:.54,metalness:.35});
+  const bark=M(0x665139),leaf=M(0x526b48),leaf2=M(0x7d8f58),goldCrop=M(0xc0ad65);
+  const amber=M(0xe8ad43),black=M(0x34383b),green=M(0x2cd6a3,{emissive:0x106541,emissiveIntensity:.7});
+  const cloudDark=M(0x576773),cloudMid=M(0x75858d),cloudLight=M(0x899a9e);
+  // Raised two-lane county road: exact surface y=0. Grass shoulders lead
+  // into visibly muddy ditches, so the edge of the play area is readable.
+  const terrain=groupAt(scene,0,0,0);statics.push(terrain);
+  const ground=box(terrain,grass,0,-.56,-65,156,1.0,175);
+  ground.material=grass.clone();const groundMap=grass.map.clone();groundMap.repeat.set(34,42);groundMap.needsUpdate=true;ground.material.map=groundMap;
+  const road=box(terrain,asphalt,0,-.19,-63,13.6,.38,150);
+  road.material=asphalt.clone();const roadMap=asphalt.map.clone();roadMap.repeat.set(4,43);roadMap.needsUpdate=true;road.material.map=roadMap;
+  for(const side of [-1,1]){
+    box(terrain,dirt,side*7.65,-.115,-63,1.70,.23,150);
+    box(terrain,paint,side*6.47,.008,-63,.11,.016,149.8);
+    // muddy watercourse beyond the shoulder
+    box(terrain,mud,side*9.68,-.085,-63,2.35,.05,150);
+    for(let z=7;z>-136;z-=9){
+      const water=ell(terrain,puddle,side*(9.65+r(-.24,.24)),-.046,z,r(.6,1),.022,r(2.3,3.8));
+      water.rotation.y=r(-.08,.08);
+    }
+  }
+  for(let z=9;z>-136;z-=5){
+    box(terrain,paint,-.13,.009,z,.11,.017,2.45);
+    box(terrain,paint,.13,.009,z,.11,.017,2.45);
+  }
+  // Shallow rain puddles and road cracks are decoration, never hidden hazards.
+  for(let i=0;i<20;i++){
+    ell(terrain,puddle,r(-5.4,5.4),.014,r(-130,8),r(.22,.8),.012,r(.5,1.8));
+  }
+  // Rural storm landscape, with every solid decoration outside the roadway.
+  const farm=groupAt(scene,0,0,0);statics.push(farm);
+  function barn(x,z,w,d,h){
+    const g=groupAt(farm,x,0,z);
+    box(g,barnRed,0,h*.5,0,w,h,d);
+    for(const dx of [-1,1]){
+      const roofAngle=dx*.42;
+      box(g,roof,dx*w*.25,h+.66,0,w*.57,.26,d+.55,0,0,roofAngle);
+      box(g,white,dx*(w/2-.10),h*.50,d*.5+.035,.16,h,.12);
+    }
+    box(g,roof,0,h+.97,0,.16,.18,d+.65);
+    box(g,black,0,h*.33,d*.5+.045,w*.45,h*.65,.12);
+    for(const dx of [-1,1]){
+      box(g,barnRed,dx*w*.112,h*.33,d*.5+.11,w*.21,h*.63,.12);
+      box(g,white,dx*w*.112,h*.33,d*.5+.185,w*.24,.13,.02,0,0,dx*.97);
+      box(g,white,dx*w*.112,h*.33,d*.5+.185,w*.24,.13,.02,0,0,-dx*.97);
+    }
+    box(g,white,0,h*.72,d*.5+.10,w*.26,.12,.12);
+    return g;
+  }
+  function silo(x,z,h){
+    const g=groupAt(farm,x,0,z);
+    cyl(g,steel,0,h*.5,0,1.65,h);
+    ell(g,roof,0,h,0,1.65,1.0,1.65);
+    for(let y=.45;y<h;y+=1.2)cyl(g,roof,0,y,0,1.68,.06);
+    box(g,roof,0,h*.35,1.66,.43,.54,.08);
+  }
+  barn(-18,-16,8,9,4.6);silo(-24,-17,6.6);
+  barn(18,-55,7.6,10,4.3);silo(25,-56,6.1);
+  barn(-19,-104,8,9,4.9);silo(-25,-109,7.2);
+  function house(x,z){
+    const g=groupAt(farm,x,0,z);
+    box(g,concrete,0,1.65,0,6,3.3,6);
+    for(const side of [-1,1]){
+      box(g,roof,side*1.5,3.95,0,3.4,.20,6.7,0,0,side*.38);
+      box(g,black,side*1.7,1.92,3.04,.85,1.0,.08);
+      box(g,white,side*1.7,1.92,3.095,.11,1.0,.035);
+      box(g,white,side*1.7,1.92,3.105,.85,.11,.03);
+    }
+    box(g,wood,0,1.10,3.04,1.05,2.2,.10);
+    box(g,barnRed,-1.6,4.50,-1.5,.63,1.8,.70);
+  }
+  house(20,-10);house(-22,-70);house(21,-123);
+  function tree(x,z,size,lean){
+    const g=groupAt(farm,x,0,z);g.scale.setScalar(size);g.rotation.z=lean;
+    cyl(g,bark,0,1.65,0,.20,3.3);
+    ell(g,leaf,0,3.5,0,1.48,1.58,1.4,stones);
+    ell(g,leaf2,-.8,3.35,.25,.91,1.02,.82,stones);
+    ell(g,leaf,.79,3.8,-.22,1.1,1.15,.85,stones);
+  }
+  for(let i=0;i<28;i++){const side=i%2?1:-1;tree(side*r(13.4,34),r(-140,15),r(.65,1.45),side*r(.05,.18));}
+  // Telephone poles and battered farm fencing.
+  for(const side of [-1,1]){
+    for(let z=10;z>-138;z-=14){
+      const g=groupAt(farm,side*12.2,0,z);
+      cyl(g,wood,0,2.7,0,.125,5.4,0,0,side*.035);
+      box(g,wood,0,4.86,0,1.35,.13,.17);
+      ell(g,white,-.54,5.02,0,.085,.13,.085);
+      ell(g,white,.54,5.02,0,.085,.13,.085);
+    }
+    for(let z=9;z>-135;z-=4.6){
+      box(farm,wood,side*11.55,.72,z,.13,1.44,.13,0,0,r(-.12,.12));
+      if(rnd()>.20){
+        box(farm,wood,side*11.55,.95,z-2.3,.09,.11,4.5);
+        box(farm,wood,side*11.55,.48,z-2.3,.09,.10,4.5);
+      }
+    }
+  }
+  // Fields of wheat/corn suggested by repeating textured rows and scattered bales.
+  for(const side of [-1,1]){
+    for(let row=0;row<9;row++){
+      box(farm,row%3?grass:dirt,side*(28+row*1.5),-.012,-72,.68,.035,111);
+      for(let j=0;j<9;j++){
+        const z=-17-j*11.7+r(-1.3,1.3);
+        box(farm,goldCrop,side*(28+row*1.5),.25,z,.16,.50,.7,0,0,side*.19);
+      }
+    }
+    for(let i=0;i<8;i++)cyl(farm,goldCrop,side*r(15,34),.70,r(-139,8),.70,1.15,0,0,Math.PI/2);
+  }
+  // Distant low storm clouds and dark wall cloud silhouettes.
+  const clouds=groupAt(scene,0,0,0);statics.push(clouds);
+  for(let i=0;i<(mobile?39:64);i++){
+    const x=r(-66,66),z=r(-155,33),y=r(19,29);
+    ell(clouds,i%3?cloudMid:cloudDark,x,y,z,r(7,15),r(1.4,3.1),r(4,10));
+    if(i%3===0)ell(clouds,cloudLight,x+r(-3,3),y+1.7,z,r(4,8),r(1.7,3.1),r(4,7));
+  }
+  // Painted safe areas are easy to recognize and suppress tornado gusts
+  // while the player stands on them. The shelter structures are beside the
+  // road, never over the camera or on the walking surface.
+  const shelters=[];
+  function shelter(z,checkpoint=false){
+    const q={z,half:2.1,w:13.3,checkpoint};shelters.push(q);
+    const glowMat=new THREE.MeshBasicMaterial({color:checkpoint?0x34d8a1:0x65bd9b,transparent:true,opacity:.19,depthWrite:false});
+    box(terrain,glowMat,0,.025,z,13.3,.025,4.2);
+    for(const dx of [-1,1]){
+      box(terrain,green,dx*6.5,.040,z,.12,.025,4.15);
+      box(terrain,green,0,.043,z+dx*2.02,12.7,.025,.09);
+    }
+    // Compact visible roadside shelter with open entrance and low bunker roof.
+    const side=shelters.length%2?1:-1;
+    const g=groupAt(farm,side*13.2,0,z);
+    box(g,concrete,0,.9,0,3.6,1.8,3.4);
+    box(g,roof,0,1.96,0,3.9,.32,3.8);
+    box(g,black,-side*1.82,.74,0,.08,1.48,1.05);
+    box(g,green,-side*1.90,1.68,0,.08,.19,1.15);
+    const label=makeLabel(checkpoint?'CHECKPOINT: STORM SHELTER':'SAFE SHELTER',scene,0,3.7,z,'#b5ffde');
+    label.scale.set(checkpoint?5.4:3.7,1.0,1);
+    q.label=label;
+    return q;
+  }
+  shelter(-14);shelter(-49);shelter(-59,true);shelter(-69);shelter(-96);shelter(-111);
+  const checkpoint=shelters[2];
+  // Fallen trees across the road: low, easily seen obstacles to jump over.
+  const logs=[];
+  function fallenLog(z){
+    const q={z,w:13.6,d:1.06,height:1.05};
+    cyl(terrain,bark,0,.51,z,.48,13.7,0,0,Math.PI/2);
+    for(const side of [-1,1]){
+      cyl(terrain,wood,side*6.87,.51,z,.46,.045,0,0,Math.PI/2);
+      cyl(terrain,bark,side*3.1,.51,z+.14,.13,2.2,Math.PI*.36,0,side*.66);
+    }
+    logs.push(q);
+  }
+  fallenLog(-8.0);fallenLog(-119.7);
+  // Soft particle sprite for funnel dust. Procedural texture, no outside asset.
+  const puffCanvas=document.createElement('canvas');puffCanvas.width=puffCanvas.height=64;
+  const pc=puffCanvas.getContext('2d'),grad=pc.createRadialGradient(32,32,1,32,32,31);
+  grad.addColorStop(0,'rgba(224,225,219,0.98)');grad.addColorStop(.38,'rgba(203,207,204,0.75)');grad.addColorStop(1,'rgba(190,198,198,0)');
+  pc.fillStyle=grad;pc.fillRect(0,0,64,64);
+  const puff=new THREE.CanvasTexture(puffCanvas);puff.colorSpace=THREE.SRGBColorSpace;
+  const vortices=[];
+  // A tapered swirling funnel with a visible ground-level dust skirt and
+  // spinning debris. Collision uses the funnel's actual moving center.
+  function vortex(z,period,phase,amp,rad){
+    const group=groupAt(scene,0,0,z);
+    const funnelGeo=new THREE.BufferGeometry();
+    const rings=20,segments=28,H=14.6,verts=[],indices=[],seeds=[];
+    for(let j=0;j<=rings;j++){
+      const h=j/rings;
+      for(let i=0;i<=segments;i++){
+        const angle=i/segments*Math.PI*2;
+        verts.push(0,0,0);seeds.push([h,angle]);
+        if(j<rings&&i<segments){
+          const a=j*(segments+1)+i,b=a+segments+1;
+          indices.push(a,b,a+1,a+1,b,b+1);
+        }
+      }
+    }
+    funnelGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));funnelGeo.setIndex(indices);
+    const funnelMat=new THREE.MeshBasicMaterial({color:0x46545c,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
+    const funnel=mesh(funnelGeo,funnelMat,0,0,0,group);funnel.frustumCulled=false;
+    const n=mobile?165:280,particleSeeds=[],positions=new Float32Array(n*3);
+    for(let i=0;i<n;i++)particleSeeds.push([rnd(),r(0,Math.PI*2),r(.66,1.31),r(.2,.65)]);
+    const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    const points=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xd3d8d3,map:puff,size:mobile?.76:.88,transparent:true,opacity:.69,depthWrite:false,sizeAttenuation:true}));
+    points.frustumCulled=false;group.add(points);
+    const spiralCount=mobile?8:15,spinParts=[];
+    for(let i=0;i<spiralCount;i++){
+      const obj=box(group,i%3?wood:roof,0,0,0,r(.20,.55),r(.08,.20),r(.15,.55));
+      spinParts.push({obj,f:r(0,1),angle:r(0,Math.PI*2),scale:r(.85,1.3)});
+    }
+    const dustMat=new THREE.MeshBasicMaterial({color:0xc1a77b,transparent:true,opacity:.32,depthWrite:false});
+    const circle=mesh(new THREE.RingGeometry(rad*.83,rad*2.02,48),dustMat,0,.060,0,group);circle.rotation.x=-Math.PI/2;
+    const ring=mesh(new THREE.TorusGeometry(rad,.065,6,44),new THREE.MeshBasicMaterial({color:0xeabe7e,transparent:true,opacity:.62,depthWrite:false}),0,.082,0,group);
+    ring.rotation.x=-Math.PI/2;
+    vortices.push({group,funnel,points,seeds,particleSeeds,spinParts,z,period,phase,amp,rad,H,x:0});
+  }
+  vortex(-23.0,8.4,.20,10.25,1.82);
+  vortex(-42.0,7.7,2.20,10.5,1.92);
+  vortex(-79.0,7.8,4.1,10.3,1.98);
+  vortex(-104.0,7.2,1.65,10.60,2.03);
+  // Predictable side-to-side thrown debris. Yellow warning stripe flashes
+  // before a visible plank or hay bale crosses the entire roadway.
+  const debris=[];
+  function debrisLane(z,period,offset,side,kind){
+    const q={z,period,offset,side,kind,phase:'safe',x:0,y:0,rad:kind==='hay'?.70:.58};
+    const mat=new THREE.MeshBasicMaterial({color:0xffc95d,transparent:true,opacity:.15,depthWrite:false});
+    q.warnMat=mat;
+    box(terrain,mat,0,.056,z,13.55,.022,1.30);
+    q.group=groupAt(scene,side*11,1.0,z);
+    if(kind==='hay')cyl(q.group,goldCrop,0,0,0,.64,1.10,Math.PI/2,0,0);
+    else{
+      box(q.group,wood,0,0,0,1.78,.30,.44);
+      box(q.group,barnRed,-.42,.05,0,.78,.25,.29,0,0,.08);
+    }
+    q.group.visible=false;debris.push(q);
+  }
+  debrisLane(-33.0,4.9,1.15,-1,'plank');
+  debrisLane(-65.5,5.5,2.1,1,'hay');
+  debrisLane(-89.5,4.7,.35,1,'plank');
+  // Rain/swept mist streaks are confined to nearby playable region.
+  const rainCount=mobile?150:280,rainSeeds=[],rainPos=new Float32Array(rainCount*6);
+  for(let i=0;i<rainCount;i++)rainSeeds.push([r(-12,12),r(0,11),r(-144,15),r(5,10)]);
+  const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+  const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xc7dce4,transparent:true,opacity:.30,depthWrite:false}));
+  rain.frustumCulled=false;scene.add(rain);
+  // Rescue portal, framed by a roadside emergency-response base.
+  const portal=makePortal(scene,0,1.65,-131,1.85);
+  for(const side of [-1,1]){
+    box(farm,concrete,side*8.8,1.1,-132,2.4,2.2,4.8);
+    box(farm,roof,side*8.8,2.37,-132,2.65,.26,5.0);
+    cyl(farm,steel,side*8.2,2.7,-129.7,.09,5.4);
+    ell(farm,green,side*8.2,5.55,-129.7,.22,.23,.23);
+  }
+  const labels=shelters.map(q=>q.label);
+  function label(txt,y,z,color){
+    const l=makeLabel(txt,scene,0,y,z,color);l.scale.set(4.8,1.15,1);labels.push(l);return l;
+  }
+  label('TORNADO ALLEY',4.6,-1,'#e4f3fb');
+  label('JUMP THE FALLEN TREE',3.4,-7,'#ffedaf');
+  label('WATCH THE TORNADOES',4.2,-18,'#ffedaf');
+  label('WATCH FOR FLYING DEBRIS',4.0,-30,'#ffedaf');
+  label('RESCUE BASE',4.0,-128,'#b7ffe7');
+  // Combine repeated stationary geometry to keep rural scenery inexpensive
+  // on phones. Funnels, their flying debris, rain and portals stay separate.
+  scene.updateMatrixWorld(true);
+  const batches=new Map();
+  for(const root of statics)root.traverse(o=>{
+    if(!o.isMesh||!shared.has(o.geometry)||Array.isArray(o.material))return;
+    const k=o.geometry.uuid+':'+o.material.uuid;
+    if(!batches.has(k))batches.set(k,[]);batches.get(k).push(o);
+  });
+  for(const list of batches.values()){
+    if(list.length<4)continue;
+    const a=list[0],batch=new THREE.InstancedMesh(a.geometry,a.material,list.length);
+    list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,vortices,debris,logs,shelters,checkpoint,portal,labels,rain,rainSeeds,
+    saved:false,courseTime:0,velocity:V(),verticalVelocity:0,grounded:true,coyoteTime:.13,jumpBuffer:0,invulnerable:0,wind:V(),passed:0};
+}
+function tornadoVortexX(q,time){return q.amp*Math.sin(time*Math.PI*2/q.period+q.phase);}
+function tornadoVortexPose(q,time){
+  q.x=tornadoVortexX(q,time);q.group.position.x=q.x;
+  const fp=q.funnel.geometry.attributes.position;
+  q.seeds.forEach(([h,a],i)=>{
+    const radius=(q.rad*.56+Math.pow(h,1.6)*4.15)*(1+.10*Math.sin(a*3+h*9-time*4));
+    const angle=a+h*5+time*(2.9-h*.8);
+    const lean=Math.sin(h*3+time*.65)*h*1.18;
+    fp.setXYZ(i,Math.cos(angle)*radius+lean,.20+h*q.H,Math.sin(angle)*radius+Math.sin(h*5+time)*h*.36);
+  });fp.needsUpdate=true;
+  const pos=q.points.geometry.attributes.position;
+  q.particleSeeds.forEach(([f,a,s,v],i)=>{
+    const h=(f+time*v*.34)%1;
+    const angle=a+time*(4.5-h*1.75)+h*7;
+    const radius=(q.rad*.68+Math.pow(h,1.56)*4.35)*s;
+    pos.setXYZ(i,Math.cos(angle)*radius+Math.sin(h*3+time*.65)*h*1.18,.18+h*q.H,Math.sin(angle)*radius);
+  });pos.needsUpdate=true;
+  for(const b of q.spinParts){
+    const h=(b.f+time*.17)%1,angle=b.angle+time*(4.0-h*1.2);
+    const radius=(q.rad+Math.pow(h,1.25)*3.6)*b.scale;
+    b.obj.position.set(Math.cos(angle)*radius,.45+h*(q.H-.8),Math.sin(angle)*radius);
+    b.obj.rotation.set(angle*.79,angle*.6,angle*.37);
+  }
+}
+function tornadoDebrisPose(q,time){
+  const age=((time+q.offset)%q.period+q.period)%q.period;
+  const warning=q.period-2.45,flight=1.65;
+  q.phase=age<warning?'safe':age<warning+.80?'warning':'flight';
+  q.warnMat.opacity=q.phase==='safe'?.045:q.phase==='warning'?.32+.16*Math.sin(age*26):.12;
+  const f=clamp((age-warning-.80)/flight,0,1);
+  q.x=q.side*(11.3-f*22.6);q.y=.70+.40*Math.sin(f*Math.PI);
+  q.group.position.set(q.x,q.y,q.z);
+  q.group.rotation.set(f*6.8,0,q.kind==='hay'?f*8.5:f*2.1);
+  q.group.visible=q.phase==='flight';
+}
+function tornadoSheltered(c,x,z){return c.shelters.some(q=>Math.abs(z-q.z)<=q.half&&Math.abs(x)<=q.w/2);}
+function tornadoWind(c,p){
+  const v=c.wind;v.set(0,0,0);
+  if(tornadoSheltered(c,p.x,p.z))return v;
+  for(const q of c.vortices){
+    const dx=q.x-p.x,dz=q.z-p.z,dist=Math.hypot(dx,dz);
+    if(dist>q.rad+.20&&dist<7.2){
+      const f=clamp(1-(dist-q.rad)/(7.2-q.rad),0,1),force=5.3*f;
+      v.x+=(dx/dist)*force;v.z+=(dz/dist)*force;
+    }
+  }
+  if(v.length()>5.6)v.setLength(5.6);return v;
+}
+function tornadoCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.9,12.2));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8));
+  camera.lookAt(player.position.x,player.position.y+.4,player.position.z-3.5);
+}
+function tornadoRespawn(reason=''){
+  const c=tornado;resetMotion();c.courseTime=0;
+  player.position.set(0,1.25,c.saved?c.checkpoint.z:6);
+  c.velocity.set(0,0,0);c.wind.set(0,0,0);c.verticalVelocity=0;c.grounded=true;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=1.0;
+  c.passed=c.saved?1:0;
+  c.vortices.forEach(q=>tornadoVortexPose(q,0));c.debris.forEach(q=>tornadoDebrisPose(q,0));
+  $('checkpoint').textContent=c.saved?'Checkpoint: Storm Shelter':'Checkpoint: County Road Start';
+  $('score').textContent='Storm run: '+Math.round(clamp((6-player.position.z)/137,0,1)*100)+'%';
+  $('pressStatus').style.display='none';tornadoCamera(0,true);
+  if(reason){sound(180,83,.31,'triangle');announce(reason+' Back to your checkpoint!',2200);}
+}
+function enterTornado(){
+  if(!tornado)tornado=createTornado();
+  world='tornado';playing=true;tornado.saved=false;
+  tornado.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Tornado Alley';setTouchMode('jump');
+  tornadoRespawn();sound(260,790,.42,'triangle');
+  announce('TORNADO ALLEY! Stay clear of the funnels, jump debris and find shelter.',4300);
+}
+function updateTornado(dt,t){
+  const c=tornado,p=player.position;animatePortal(c.portal,t);
+  const rain=c.rain.geometry.attributes.position;
+  c.rainSeeds.forEach(([x,y,z,v],i)=>{
+    const yy=((y-t*v)%11+11)%11,xx=((x+t*1.7+12)%24+24)%24-12;
+    rain.setXYZ(i*2,xx,yy,z);rain.setXYZ(i*2+1,xx+.34,yy+.82,z+.09);
+  });rain.needsUpdate=true;
+  for(const l of c.labels)l.material.opacity=clamp((p.distanceTo(l.position)-2.4)/4,.05,1);
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.vortices.forEach(q=>tornadoVortexPose(q,c.courseTime));
+  c.debris.forEach(q=>tornadoDebrisPose(q,c.courseTime));
+  const input=movementInput(),moving=input.lengthSq()>0;
+  c.velocity.lerp(input.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded||c.coyoteTime>0)){
+    c.verticalVelocity=10.7;c.grounded=false;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25,wind=tornadoWind(c,p);
+  p.addScaledVector(c.velocity,dt);p.addScaledVector(wind,dt);
+  c.verticalVelocity-=17.4*dt;p.y+=c.verticalVelocity*dt;c.grounded=false;
+  if(c.verticalVelocity<=0&&oldFeet>=-.10&&p.y<=1.25&&Math.abs(p.x)<=8.50){
+    p.y=1.25;c.verticalVelocity=0;c.grounded=true;c.coyoteTime=.13;
+    if(c.jumpBuffer>0){c.verticalVelocity=10.7;c.grounded=false;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');}
+  }
+  // Overlap tests match the actual ground-based funnel and debris positions.
+  // Wind pulls the skeleton but does not override deliberate movement.
+  const sheltered=tornadoSheltered(c,p.x,p.z);
+  if(c.invulnerable<=0){
+    if(!sheltered){
+      for(const q of c.vortices){
+        if(Math.hypot(p.x-q.x,p.z-q.z)<q.rad+.25&&p.y<q.H+1){
+          tornadoRespawn('The tornado caught you!');return;
+        }
+      }
+      for(const q of c.debris){
+        if(q.phase==='flight'&&Math.abs(p.x-q.x)<q.rad+.41&&Math.abs(p.z-q.z)<.88&&p.y-1.25<q.y+.62&&p.y+1.30>q.y-.55){
+          tornadoRespawn('Flying debris hit you!');return;
+        }
+      }
+    }
+    for(const q of c.logs){
+      if(Math.abs(p.x)<q.w/2+.12&&Math.abs(p.z-q.z)<q.d/2+.22&&p.y-1.25<q.height){
+        tornadoRespawn('Jump over the fallen tree!');return;
+      }
+    }
+  }
+  if(Math.abs(p.x)>8.60||p.y<.6||p.z>14||p.z<-138){
+    tornadoRespawn('You fell into the muddy ditch!');return;
+  }
+  if(!c.saved&&c.grounded&&Math.abs(p.z-c.checkpoint.z)<1.7){
+    c.saved=true;c.passed=1;$('checkpoint').textContent='Checkpoint: Storm Shelter';
+    announce('STORM SHELTER CHECKPOINT SAVED!',2200);sound(440,1100,.3);
+  }
+  $('score').textContent='Storm run: '+Math.round(clamp((6-p.z)/137,0,1)*100)+'%';
+  if(sheltered){$('pressStatus').style.display='block';$('pressStatus').textContent='SAFE SHELTER';}
+  else if(wind.length()>.35){$('pressStatus').style.display='block';$('pressStatus').textContent='TORNADO WIND — STEER AWAY!';}
+  else if(c.debris.some(q=>q.phase==='warning'&&Math.abs(p.z-q.z)<6)){
+    $('pressStatus').style.display='block';$('pressStatus').textContent='FLYING DEBRIS — GET READY!';}
+  else $('pressStatus').style.display='none';
+  faceDirection(c.velocity,dt,12);
+  body.rotation.x=lerp(body.rotation.x,!c.grounded?.13:(moving?-.12:0),1-Math.exp(-dt*14));
+  body.rotation.z=lerp(body.rotation.z,-wind.x*.031,1-Math.exp(-dt*7));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=!c.grounded?-.72:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=!c.grounded?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=!c.grounded?l.side*.24:l.side*.1;l.leg.rotation.z=0;
+  }
+  if(c.grounded&&p.distanceTo(c.portal.group.position)<2.25){
     playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
-    announce('SKY KINGDOM COMPLETE!',2400);sound(390,1300,.40,'triangle');
+    announce('TORNADO ALLEY COMPLETE!',2400);sound(390,1300,.40,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Halfway There!';
-      $('instructions').textContent='You reached the Royal Sky Castle! 10 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Tornado Alley';
+      $('menuTitle').textContent='Eleven Worlds Complete!';
+      $('instructions').textContent='You made it to the rescue base! 11 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Pirate’s Cove';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  skyCamera(dt);
+  tornadoCamera(dt);
 }
 
 
@@ -6916,7 +7385,8 @@ const developerWorlds=[
   {key:'frozen',name:'Frozen Frontier',start:enterFrozen},
   {key:'factory',name:'Robot Factory',start:enterFactory},
   {key:'tomb',name:'Pharaoh’s Tomb',start:enterTomb},
-  {key:'sky',name:'Sky Kingdom',start:enterSky}
+  {key:'sky',name:'Sky Kingdom',start:enterSky},
+  {key:'tornado',name:'Tornado Alley',start:enterTornado}
 ];
 const developerButtons=[];
 function closeDeveloper(restoreFocus=true){
@@ -7031,6 +7501,8 @@ function animate(){
     updateTomb(dt,t);
   }else if(world==='sky'){
     updateSky(dt,t);
+  }else if(world==='tornado'){
+    updateTornado(dt,t);
   }
 
   renderer.render(
@@ -7043,7 +7515,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:sky.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:tornado.scene,
     camera
   );
 }
