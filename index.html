@@ -75,7 +75,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.8.0</div>
+  <div id="version">Version 1.8.1</div>
 </div>
 
 <div id="message"></div>
@@ -112,7 +112,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.8.0</small>
+  <small>Version 1.8.1</small>
 </div>
 
 <script type="module">
@@ -6428,16 +6428,21 @@ function createSky(){
     ell(clouds,cloudBright,x+s*.22,y+.8,z,s*.52,r(.8,1.8),s*.43,cloudGeo);
   }
   function flyingRock(parent,w,d,depth){
-    // Tapered, irregular undersides give islands a visible floating silhouette.
-    const rows=3;
-    for(let i=0;i<rows;i++){
-      const f=1-i*.25;
-      const chunk=ell(parent,i===2?darkRock:rock,0,-.9-i*depth*.25,0,w*.51*f,depth*.36,d*.52*f,stoneGeo);
-      chunk.rotation.y=r(-.22,.22);
+    // Compact tapered rock bodies, all strictly BELOW the playable surface.
+    // The previous oversized rocks rose into/above the grass. The smaller
+    // undersides keep the next landing visible and never cross the deck.
+    const compactDepth=clamp(depth*.56,2.0,5.25);
+    for(let i=0;i<3;i++){
+      const f=1-i*.24,sy=compactDepth*.29*f;
+      const o=ell(parent,i===2?darkRock:rock,0,-.57-sy-i*compactDepth*.25,0,
+        w*.42*f,sy,d*.42*f,stoneGeo);
+      o.rotation.y=r(-.10,.10);o.userData.skyRock=true;
     }
     for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      ell(parent,i%2?rock:darkRock,Math.cos(a)*w*.37,-depth*.35,Math.sin(a)*d*.36,w*.19,depth*.30,d*.2,stoneGeo).rotation.y=a;
+      const a=i*Math.PI/3,sy=compactDepth*.19;
+      const o=ell(parent,i%2?rock:darkRock,Math.cos(a)*w*.24,-.60-sy,
+        Math.sin(a)*d*.24,w*.14,sy,d*.14,stoneGeo);
+      o.rotation.y=a;o.userData.skyRock=true;
     }
   }
   function tree(parent,x,y,z,scale=1){
@@ -6502,14 +6507,27 @@ function createSky(){
   function island(x,z,w,d,top,checkpoint=false){
     const group=groupAt(scene,x,top,z);
     const i=platforms.length;
-    box(group,rock,0,-.58,0,w,1.14,d);
-    box(group,grass,0,-.125,0,w,.25,d);
+    box(group,rock,0,-.61,0,w*.94,.66,d*.94);
     flyingRock(group,w,d,Math.min(w,d)*.73+1.7);
-    // Ivory walking surface with a grass edge; the top is exactly collision height.
-    box(group,limestone,0,-.024,0,w-.52,.048,d-.52);
-    for(const side of [-1,1]){
-      box(group,rim,side*(w/2-.25),.012,0,.11,.025,d-.24);
-      box(group,rim,0,.012,side*(d/2-.25),w-.24,.025,.11);
+    // No overlapping coplanar tops: the small jump rocks have one grass cap.
+    // Large islands have a flush grass border plus inset stone, laid out as
+    // adjoining, non-overlapping rectangles. Both tops match collision y.
+    if(w<6&&d<7){
+      const cap=box(group,grass,0,-.14,0,w,.28,d);
+      cap.userData.skyDeck=true;
+    }else{
+      const bed=box(group,grass,0,-.18,0,w,.20,d); // ends at y=-.08
+      const edge=Math.min(.60,w*.18,d*.18);
+      const center=box(group,limestone,0,-.04,0,w-2*edge,.08,d-2*edge);
+      center.userData.skyDeck=true;
+      for(const side of [-1,1]){
+        const long=box(group,grass,side*(w/2-edge/2),-.04,0,edge,.08,d);
+        const short=box(group,grass,0,-.04,side*(d/2-edge/2),w-2*edge,.08,edge);
+        long.userData.skyDeck=true;short.userData.skyDeck=true;
+        // Trim sides stop short of corners so decorative tops don't overlap.
+        box(group,rim,side*(w/2-edge),.013,0,.09,.026,d-2*edge-.22);
+        box(group,rim,0,.013,side*(d/2-edge),w-2*edge-.22,.026,.09);
+      }
     }
     const q={i,x,z,w,d,top,baseX:x,baseTop:top,group,checkpoint,dx:0,dy:0,type:'island'};
     platforms.push(q);staticRoots.push(group);return q;
@@ -6517,11 +6535,13 @@ function createSky(){
   function cloudPlatform(x,z,w,d,top,type,amp,period,phase){
     const group=groupAt(scene,x,top,z);const i=platforms.length;
     // A clearly bounded, flat mist deck is the exact walkable footprint.
-    box(group,cloudWhite,0,-.23,0,w,.46,d);
-    box(group,cloudBright,0,-.025,0,w-.10,.05,d-.10);
+    box(group,cloudWhite,0,-.28,0,w,.46,d);
+    const deck=box(group,cloudBright,0,-.025,0,w,.05,d);
+    deck.userData.skyDeck=true;
     for(let j=0;j<8;j++){
       const angle=j*Math.PI/4;
-      ell(group,j%2?cloudShade:cloudWhite,Math.cos(angle)*w*.28,-.44,Math.sin(angle)*d*.28,w*.29,.62,d*.27,cloudGeo);
+      // Cloud puffs sit well beneath the flat landing surface as well.
+      ell(group,j%2?cloudShade:cloudWhite,Math.cos(angle)*w*.25,-.70,Math.sin(angle)*d*.25,w*.24,.46,d*.24,cloudGeo);
     }
     box(group,new THREE.MeshBasicMaterial({color:0x8be5ff}),0,.008,-d/2+.16,w-.28,.017,.10);
     box(group,new THREE.MeshBasicMaterial({color:0x8be5ff}),0,.008,d/2-.16,w-.28,.017,.10);
@@ -6531,9 +6551,9 @@ function createSky(){
   // A staggered but forgiving opening ascent. Platforms are not aligned so
   // simply holding forward cannot clear the route.
   const start=island(0,5,11,11,12);
-  island(-3.65,-5.6,5.6,5.8,12.45);
-  island(3.25,-12.5,5.7,5.8,12.85);
-  island(-2.9,-19.8,5.8,5.7,13.05);
+  island(-3.65,-5.6,4.9,5.1,12.45);
+  island(3.25,-12.5,5.0,5.1,12.85);
+  island(-2.9,-19.8,5.1,5.0,13.05);
   const terrace=island(0,-29,12,10,13.4);
   // Wind bridge is a floating stone causeway with no invisible guardrails.
   const bridge=island(0,-42.1,5.2,16.2,13.4);
@@ -6543,7 +6563,7 @@ function createSky(){
   cloudPlatform(1.5,-73.2,5.7,5.6,14.7,'lift',1.05,4.9,1.1);
   cloudPlatform(-1.9,-81.2,6.0,5.7,15.05,'drift',2.05,5.8,2.0);
   const landing=island(0,-89.1,11,8.0,15.35);
-  const court=island(0,-99.4,13,15.0,15.35);
+  const court=island(0,-100.0,13,13.8,15.35);
   const castle=island(0,-116.0,15,12.0,16.0);
   // Garden and waterfalls safely off to the side of playable decks.
   for(const q of [start,terrace,mid,landing,castle]){
@@ -6628,7 +6648,8 @@ function createSky(){
   for(const q of waterfalls){animated.add(q.w);for(const p of q.droplets)animated.add(p);}
   function addStatic(o){
     if(!o.isMesh||animated.has(o)||!sharedGeo.has(o.geometry)||Array.isArray(o.material))return;
-    const key=o.geometry.uuid+':'+o.material.uuid;
+    const role=o.userData.skyRock?'skyRock':o.userData.skyDeck?'skyDeck':'';
+    const key=o.geometry.uuid+':'+o.material.uuid+':'+role;
     if(!batchMap.has(key))batchMap.set(key,[]);
     batchMap.get(key).push(o);
   }
@@ -6636,6 +6657,7 @@ function createSky(){
   for(const objects of batchMap.values()){
     if(objects.length<4)continue;
     const first=objects[0],batch=new THREE.InstancedMesh(first.geometry,first.material,objects.length);
+    batch.userData={...first.userData};
     objects.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
     batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
   }
