@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
 <title>Bubble to Blastoff</title>
 
 <style>
@@ -19,11 +19,52 @@ h1{font-size:clamp(38px,7vw,85px);color:#70efff;text-shadow:0 0 25px #009dff;mar
 button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14px;font-size:20px;font-weight:bold;padding:14px;touch-action:none}
 #play{padding:18px 55px;font-size:28px}
 #play:disabled{opacity:.5}
-#controls{position:absolute;bottom:20px;left:15px;right:15px;display:flex;justify-content:space-between;pointer-events:none}
-.pad{display:grid;grid-template-columns:repeat(3,52px);gap:5px}
-.vertical{display:flex;flex-direction:column;gap:10px}
-#controls button{pointer-events:auto;background:#004c7099;padding:10px}
-@media(pointer:fine){#controls{display:none}}
+/* Touch controls sit in the lower corners, away from the course and character. */
+#controls{display:none;position:absolute;inset:0;pointer-events:none;z-index:2;
+  --stick-size:clamp(112px,30vmin,160px);--edge:12px;--jump-size:clamp(82px,22vmin,112px);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (any-pointer:coarse),(pointer:coarse){#controls[data-active="true"]{display:block}}
+#menu{z-index:3}
+.touch-side{position:absolute;bottom:calc(var(--edge) + env(safe-area-inset-bottom,0px));
+  display:flex;align-items:center;flex-direction:column;gap:5px;pointer-events:none}
+#moveSide{left:calc(var(--edge) + env(safe-area-inset-left,0px))}
+#actionSide{right:calc(var(--edge) + env(safe-area-inset-right,0px))}
+.touch-caption{color:#fff;font-size:11px;letter-spacing:.11em;font-weight:800;
+  text-shadow:0 1px 5px #000,0 1px 3px #000;pointer-events:none}
+.touch-stick{position:relative;width:var(--stick-size);height:var(--stick-size);
+  border:2px solid #d2f4ffab;border-radius:50%;background:#09283c63;
+  box-shadow:inset 0 0 0 5px #ffffff12,0 3px 12px #00132344;
+  pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+.touch-stick.active{border-color:#c9faff;background:#08253784}
+.touch-stick .stick-knob{position:absolute;left:50%;top:50%;width:43%;height:43%;
+  border-radius:50%;border:2px solid #e5faffca;background:linear-gradient(145deg,#a6efffb8,#337ca9b8);
+  transform:translate(-50%,-50%);box-shadow:0 2px 8px #0005;pointer-events:none}
+.touch-stick .stick-mark{position:absolute;color:#fff9;font-size:13px;font-weight:bold;
+  line-height:1;text-shadow:0 1px 3px #000;pointer-events:none}
+.stick-mark.n{left:50%;top:6px;transform:translateX(-50%)}
+.stick-mark.s{left:50%;bottom:6px;transform:translateX(-50%)}
+.stick-mark.w{left:7px;top:50%;transform:translateY(-50%)}
+.stick-mark.e{right:7px;top:50%;transform:translateY(-50%)}
+#heightPad .stick-mark{font-size:10px;letter-spacing:.07em}
+#heightPad .stick-mark.n{top:9px}
+#heightPad .stick-mark.s{bottom:9px}
+#jumpButton{width:var(--jump-size);height:var(--jump-size);padding:0;border-radius:50%;
+  border:2px solid #d5f9ffde;background:#174d70a8;box-shadow:inset 0 0 0 5px #ffffff12,0 3px 12px #00132344;
+  pointer-events:auto;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:2px;letter-spacing:.06em;font-size:13px;touch-action:none;
+  -webkit-tap-highlight-color:transparent}
+#jumpButton .jump-arrow{font-size:30px;line-height:1}
+#jumpButton.active{background:#429ed1d9;border-color:#fff;transform:scale(.96)}
+#controls [hidden]{display:none!important}
+@media(max-height:440px) and (orientation:landscape){
+  #controls{--edge:9px;--stick-size:clamp(98px,31vh,140px);--jump-size:clamp(76px,24vh,98px)}
+  .touch-caption{font-size:10px}
+}
+/* Keep the game HUD out of the phone's notch in landscape. */
+@media (any-pointer:coarse),(pointer:coarse){
+  #hud{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
+  #menu{padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+}
 </style>
 </head>
 
@@ -34,23 +75,29 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.6.2</div>
+  <div id="version">Version 1.6.3</div>
 </div>
 
 <div id="message"></div>
 
-<div id="controls">
-  <div class="pad">
-    <span></span>
-    <button data-key="w">▲</button>
-    <span></span>
-    <button data-key="a">◀</button>
-    <button data-key="s">▼</button>
-    <button data-key="d">▶</button>
+<div id="controls" data-active="false">
+  <div class="touch-side" id="moveSide">
+    <span class="touch-caption" id="moveCaption">MOVE</span>
+    <div class="touch-stick" id="movePad" role="group" aria-label="Movement thumbstick">
+      <span class="stick-mark n">▲</span><span class="stick-mark s">▼</span>
+      <span class="stick-mark w">◀</span><span class="stick-mark e">▶</span>
+      <span class="stick-knob" id="moveKnob"></span>
+    </div>
   </div>
-  <div class="vertical">
-    <button id="upButton" data-key=" ">Swim Up</button>
-    <button id="downButton" data-key="shift">Dive</button>
+  <div class="touch-side" id="actionSide">
+    <span class="touch-caption" id="heightCaption">SWIM</span>
+    <div class="touch-stick" id="heightPad" role="group" aria-label="Rise and dive thumbstick">
+      <span class="stick-mark n">UP</span><span class="stick-mark s">DIVE</span>
+      <span class="stick-knob" id="heightKnob"></span>
+    </div>
+    <button id="jumpButton" type="button" aria-label="Jump" hidden>
+      <span class="jump-arrow" aria-hidden="true">↑</span><span>JUMP</span>
+    </button>
   </div>
 </div>
 
@@ -61,11 +108,11 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <p id="controlText">
     WASD or arrow keys to move.<br>
     Spacebar to rise. Shift to dive.<br>
-    Touch controls on mobile.
+    On mobile: drag the left stick to move; slide the right stick up or down to change height.
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.6.2</small>
+  <small>Version 1.6.3</small>
 </div>
 
 <script type="module">
@@ -1680,6 +1727,34 @@ const spawn=V(0,5,5);
 const clock=new THREE.Clock();
 const keys={};
 
+// Independent touch axes preserve full keyboard movement and allow both thumbs
+// to act at once. Analog magnitude is retained for precise ring/platform aiming.
+const touchMove={x:0,z:0};
+let touchHeight=0;
+const touchResetters=[];
+function resetTouchInputs(){
+  touchMove.x=0;touchMove.z=0;touchHeight=0;
+  for(const reset of touchResetters)reset();
+}
+function setTouchMode(mode){
+  resetTouchInputs();
+  const vertical=mode==='swim'||mode==='fly';
+  $('controls').dataset.active='true';
+  $('heightPad').hidden=!vertical;
+  $('heightCaption').hidden=!vertical;
+  $('heightCaption').textContent=mode==='fly'?'FLY':'SWIM';
+  $('jumpButton').hidden=vertical;
+  $('moveCaption').textContent=mode==='ski'?'STEER / SPEED':'MOVE';
+}
+function inputX(){return clamp((keys.d?1:0)-(keys.a?1:0)+touchMove.x,-1,1);}
+function inputZ(){return clamp((keys.s?1:0)-(keys.w?1:0)+touchMove.z,-1,1);}
+function inputY(){return clamp((keys[' ']?1:0)-(keys.shift?1:0)+touchHeight,-1,1);}
+function movementInput(vertical=false){
+  const move=V(inputX(),vertical?inputY():0,inputZ());
+  if(move.lengthSq()>1)move.normalize();
+  return move;
+}
+
 function announce(text,duration=1800){
 
   clearTimeout(messageTimer);
@@ -1723,6 +1798,7 @@ function sound(start,end,duration,type='sine'){
 function clearKeys(){
 
   Object.keys(keys).forEach(k=>keys[k]=false);
+  resetTouchInputs();
 
   if(candy)candy.jumpBuffer=0;
   if(space)space.jumpBuffer=0;
@@ -1796,8 +1872,7 @@ function restart(){
   $('score').textContent='Bubble Rings: 0 / 10';
   $('checkpoint').textContent='Checkpoint: Start';
 
-  $('upButton').textContent='Swim Up';
-  $('downButton').style.display='';
+  setTouchMode('swim');
 
   $('menuTitle').textContent='World 1: Bubble Reef';
 
@@ -1805,7 +1880,7 @@ function restart(){
     'Swim through all 10 bubble rings to unlock Candy Land!';
 
   $('controlText').innerHTML=
-    'WASD or arrow keys to move.<br>Spacebar to rise. Shift to dive.<br>Touch controls on mobile.';
+    mobile?'Left stick: move in any direction.<br>Right stick: rise or dive.':'WASD or arrow keys to move.<br>Spacebar to rise. Shift to dive.';
 
   $('menu').style.display='none';
 
@@ -1876,8 +1951,7 @@ function enterCandyLand(){
   $('checkpoint').textContent=
     'Checkpoint: Candy Land Start';
 
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  setTouchMode('jump');
 
   candyRespawn(false);
 
@@ -1937,8 +2011,7 @@ function enterSpace(){
   $('score').textContent='Meteor Lanes: 0 / 6';
   $('checkpoint').textContent='Checkpoint: Space Start';
 
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  setTouchMode('jump');
 
   spaceRespawn('');
 
@@ -2036,9 +2109,9 @@ const aliases={
 
 const validKeys=['w','a','s','d',' ','shift'];
 
-function pressKey(key){
+function queueJump(){
 
-  if(!keys[key]&&key===' '&&playing){
+  if(playing){
 
     if(world==='candy'&&candy){
       candy.jumpBuffer=.16;
@@ -2061,6 +2134,10 @@ function pressKey(key){
     }
   }
 
+}
+
+function pressKey(key){
+  if(!keys[key]&&key===' ')queueJump();
   keys[key]=true;
 }
 
@@ -2090,32 +2167,80 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden)clearKeys();
 });
 
-document.querySelectorAll('[data-key]').forEach(button=>{
-
-  const key=button.dataset.key;
-
-  button.addEventListener('pointerdown',e=>{
-
-    e.preventDefault();
-
-    button.setPointerCapture(e.pointerId);
-
-    pressKey(key);
-
-    button.style.background='#00aacc';
-  });
-
-  function release(){
-
-    keys[key]=false;
-
-    button.style.background='#004c7099';
+// A stick follows one pointer independently of the other thumb. Capture keeps
+// the input live if a finger slides beyond its circle. The center dead zone
+// removes unwanted drift, and release/cancel always springs back to neutral.
+function bindTouchStick(pad,knob,vertical,onAxes){
+  let pointer=null;
+  function track(e){
+    const rect=pad.getBoundingClientRect();
+    const radius=Math.max(1,Math.min(rect.width,rect.height)*.31);
+    const rx=vertical?0:e.clientX-(rect.left+rect.width/2);
+    const rz=e.clientY-(rect.top+rect.height/2);
+    const distance=Math.hypot(rx,rz);
+    const dead=radius*.13;
+    const magnitude=clamp((distance-dead)/(radius-dead),0,1);
+    const x=distance>0?rx/distance*magnitude:0;
+    const z=distance>0?rz/distance*magnitude:0;
+    knob.style.transform=`translate(-50%,-50%) translate(${x*radius}px,${z*radius}px)`;
+    onAxes(x,z);
   }
+  function reset(){
+    const old=pointer;
+    pointer=null;
+    knob.style.transform='translate(-50%,-50%)';
+    pad.classList.remove('active');
+    onAxes(0,0);
+    if(old!==null&&pad.hasPointerCapture(old))pad.releasePointerCapture(old);
+  }
+  pad.addEventListener('pointerdown',e=>{
+    if(pointer!==null||!playing||pad.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
+    e.preventDefault();
+    pointer=e.pointerId;
+    pad.setPointerCapture(pointer);
+    pad.classList.add('active');
+    track(e);
+  });
+  pad.addEventListener('pointermove',e=>{
+    if(e.pointerId!==pointer)return;
+    e.preventDefault();
+    track(e);
+  });
+  function release(e){if(e.pointerId===pointer)reset();}
+  pad.addEventListener('pointerup',release);
+  pad.addEventListener('pointercancel',release);
+  pad.addEventListener('lostpointercapture',release);
+  touchResetters.push(reset);
+}
+bindTouchStick($('movePad'),$('moveKnob'),false,(x,z)=>{touchMove.x=x;touchMove.z=z;});
+bindTouchStick($('heightPad'),$('heightKnob'),true,(_x,z)=>{touchHeight=-z;});
 
-  button.addEventListener('pointerup',release);
-  button.addEventListener('pointercancel',release);
-  button.addEventListener('lostpointercapture',release);
+// Jump fires at pointerdown, not after a tap/click or while holding the button.
+// A jump release does not clear a separately held keyboard Spacebar.
+const jumpButton=$('jumpButton');
+let jumpPointer=null;
+function releaseTouchJump(){
+  const old=jumpPointer;
+  jumpPointer=null;
+  jumpButton.classList.remove('active');
+  if(old!==null&&jumpButton.hasPointerCapture(old))jumpButton.releasePointerCapture(old);
+}
+jumpButton.addEventListener('pointerdown',e=>{
+  if(jumpPointer!==null||!playing||jumpButton.hidden||(e.pointerType==='mouse'&&e.button!==0))return;
+  e.preventDefault();
+  jumpPointer=e.pointerId;
+  jumpButton.setPointerCapture(jumpPointer);
+  jumpButton.classList.add('active');
+  // Use the exact existing jump buffer / coyote-time behavior.
+  queueJump();
 });
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  jumpButton.addEventListener(event,e=>{if(e.pointerId===jumpPointer)releaseTouchJump();});
+}
+touchResetters.push(releaseTouchJump);
+$('controls').addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('pagehide',clearKeys);
+window.addEventListener('orientationchange',resetTouchInputs);
 
 // ========================================
 // SHARED GAMEPLAY FUNCTIONS
@@ -2319,15 +2444,10 @@ function updateReef(dt,t){
 
   previousPosition.copy(player.position);
 
-  const move=V(
-    (keys.d?1:0)-(keys.a?1:0),
-    (keys[' ']?1:0)-(keys.shift?1:0),
-    (keys.s?1:0)-(keys.w?1:0)
-  );
+  const move=movementInput(true);
 
   const moving=move.lengthSq()>0;
 
-  if(moving)move.normalize();
 
   velocity.lerp(
     move.multiplyScalar(6.5),
@@ -2661,15 +2781,10 @@ function updateCandy(dt,t){
 
   c.invulnerable=Math.max(0,c.invulnerable-dt);
 
-  const move=V(
-    (keys.d?1:0)-(keys.a?1:0),
-    0,
-    (keys.s?1:0)-(keys.w?1:0)
-  );
+  const move=movementInput();
 
   const moving=move.lengthSq()>0;
 
-  if(moving)move.normalize();
 
   const ground=c.platforms[c.grounded];
 
@@ -3009,15 +3124,10 @@ function updateSpace(dt,t){
 
   animatePortal(c.exit,t);
 
-  const move=V(
-    (keys.d?1:0)-(keys.a?1:0),
-    0,
-    (keys.s?1:0)-(keys.w?1:0)
-  );
+  const move=movementInput();
 
   const moving=move.lengthSq()>0;
 
-  if(moving)move.normalize();
 
   c.horizontalVelocity.lerp(
     move.multiplyScalar(7.5),
@@ -3488,8 +3598,7 @@ function enterVolcano(){
   $('worldName').textContent='Volcano Valley';
   $('score').textContent='Rock Platforms: 0 / 8';
   $('checkpoint').textContent='Checkpoint: Volcano Start';
-  $('upButton').textContent='JUMP';
-  $('downButton').style.display='none';
+  setTouchMode('jump');
   volcanoRespawn(false);
   sound(240,850,.5,'triangle');
   announce('TIME YOUR JUMPS ON THE MOVING ROCKS!',3000);
@@ -3535,9 +3644,8 @@ function updateVolcano(dt,t){
   moveVolcanoPlatforms(c,dt);
   if(c.grounded>=0)player.position.x+=c.platforms[c.grounded].deltaX;
 
-  const move=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
+  const move=movementInput();
   const moving=move.lengthSq()>0;
-  if(moving)move.normalize();
   c.horizontalVelocity.lerp(move.multiplyScalar(7.5),1-Math.exp(-dt*18));
   if(!moving&&c.horizontalVelocity.length()<.08)c.horizontalVelocity.set(0,0,0);
   if(c.grounded>=0)c.coyoteTime=.12;
@@ -4027,12 +4135,12 @@ function createDino(){
   makeLabel('CAVE EXIT',scene,0,16,-214,'#ffe684');
   return {scene,mount,wings,beasts,rocks,gates,waterfalls,checkpoint:false,waiting:true,passed:0};
 }
-function enterDino(){if(!dino)dino=createDino();world='dino';playing=true;dino.checkpoint=false;dino.passed=0;dino.gates.forEach(g=>{g.done=false;g.ring.visible=true;});dino.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;$('worldName').textContent='Dinosaur Flight';$('upButton').textContent='FLY UP';$('downButton').textContent='DIVE';$('downButton').style.display='';$('score').textContent='Flight Rings: 0 / '+dino.gates.length;dinoRespawn(false);announce('Fly through the rings! WASD move, Space rises, Shift dives.',4500);}
+function enterDino(){if(!dino)dino=createDino();world='dino';playing=true;dino.checkpoint=false;dino.passed=0;dino.gates.forEach(g=>{g.done=false;g.ring.visible=true;});dino.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;$('worldName').textContent='Dinosaur Flight';setTouchMode('fly');$('score').textContent='Flight Rings: 0 / '+dino.gates.length;dinoRespawn(false);announce(mobile?'Fly through the rings! Left stick moves, right stick rises and dives.':'Fly through the rings! WASD move, Space rises, Shift dives.',4500);}
 function dinoRespawn(show=true){const c=dino;resetMotion();player.position.set(0,10,c.checkpoint?-128:5);c.waiting=true;c.mount.rotation.set(0,0,0);c.mount.position.copy(player.position).add(V(0,-.84,0));camera.position.copy(player.position.clone().add(V(0,4,10)));$('checkpoint').textContent=c.checkpoint?'Checkpoint: Cave Entrance':'Checkpoint: Jungle Start';if(show)announce('Try again! Move to resume flying.',2200);}
 function updateDino(dt,t){const c=dino;if(!playing)return;const p=player.position;previousPosition.copy(p);
- const move=V((keys.d?1:0)-(keys.a?1:0),(keys[' ']?1:0)-(keys.shift?1:0),(keys.s?1:0)-(keys.w?1:0));
+ const move=movementInput(true);
  const moving=move.lengthSq()>0;
- if(moving){move.normalize();c.waiting=false;}
+ if(moving)c.waiting=false;
  velocity.lerp(move.multiplyScalar(6.5),1-Math.exp(-dt*(moving?12:20)));
  if(!moving&&velocity.length()<.08)velocity.set(0,0,0);
  if(!c.waiting)p.addScaledVector(velocity,dt);
@@ -4428,7 +4536,7 @@ function enterHaunted(){
   c.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
   limbs.forEach(l=>l.foot.scale.z=1);
   $('worldName').textContent='Haunted Hollow';
-  $('upButton').textContent='JUMP';$('downButton').style.display='none';
+  setTouchMode('jump');
   hauntedRespawn();
   sound(240,600,.38,'triangle');
   announce('DODGE THE GHOSTS! Purple platforms vanish after you land.',4200);
@@ -4475,9 +4583,8 @@ function updateHaunted(dt,t){
 
   // Same responsive platform controls as Candy Land/Volcano, with a short jump
   // buffer and coyote time to keep disappearing-platform timing forgiving.
-  const movement=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
+  const movement=movementInput();
   const moving=movement.lengthSq()>0;
-  if(moving)movement.normalize();
   c.horizontalVelocity.lerp(movement.multiplyScalar(7.7),1-Math.exp(-dt*18));
   if(!moving&&c.horizontalVelocity.length()<.08)c.horizontalVelocity.set(0,0,0);
   if(c.grounded>=0)c.coyoteTime=.12;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
@@ -4964,7 +5071,7 @@ function enterFrozen(){
   const c=frozen;world='frozen';playing=true;c.checkpoint=false;c.courseTime=0;
   c.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
   limbs.forEach(l=>l.foot.scale.z=1);
-  $('worldName').textContent='Frozen Frontier';$('upButton').textContent='JUMP';$('downButton').style.display='none';
+  $('worldName').textContent='Frozen Frontier';setTouchMode('ski');
   frozenRespawn();sound(260,670,.4,'triangle');
   announce('SKI DOWNHILL! W accelerate • S brake • A/D steer • Space jump',5500);
 }
@@ -5006,14 +5113,16 @@ function updateFrozen(dt,t){
   const surface=c.grounded?frozenSurface(c,p.x,p.z):null;
   if(c.grounded&&!surface)c.grounded=false;
   const onIce=(surface?surface.type:c.lastSurface)!=='snow';
-  if(keys.w&&!keys.s)c.started=true;
+  const accel=keys.w?1:Math.max(0,-touchMove.z);
+  const brake=keys.s?1:Math.max(0,touchMove.z);
+  if(accel>0&&brake===0)c.started=true;
   let targetSpeed=0;
-  if(c.started&&!keys.s)targetSpeed=keys.w?(onIce?14.3:11.8):(onIce?10.2:8.6);
-  const speedResponse=keys.s?7.8:(onIce?2.4:4.7);
+  if(c.started)targetSpeed=lerp(onIce?10.2:8.6,onIce?14.3:11.8,accel)*(1-brake);
+  const speedResponse=brake>0?7.8:(onIce?2.4:4.7);
   c.speed=lerp(c.speed,targetSpeed,1-Math.exp(-dt*speedResponse));
-  if(keys.s&&c.speed<.18){c.speed=0;c.started=false;}
+  if(brake>=.98&&c.speed<.18){c.speed=0;c.started=false;}
   if(!c.started&&c.speed<.05)c.speed=0;
-  const steer=(keys.d?1:0)-(keys.a?1:0),steerTarget=steer*(c.speed>.18?7.2:3.2);
+  const steer=inputX(),steerTarget=steer*(c.speed>.18?7.2:3.2);
   const response=c.grounded?(onIce?(steer?5.4:1.9):13):9.8;
   c.sideVelocity=lerp(c.sideVelocity,steerTarget,1-Math.exp(-dt*response));
   if(!steer&&Math.abs(c.sideVelocity)<.04)c.sideVelocity=0;
@@ -5680,7 +5789,7 @@ function enterFactory(){
   world='factory';playing=true;factory.checkpoint=0;
   factory.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
   limbs.forEach(l=>l.foot.scale.z=1);
-  $('worldName').textContent='Robot Factory';$('upButton').textContent='JUMP';$('downButton').style.display='none';
+  $('worldName').textContent='Robot Factory';setTouchMode('jump');
   factoryRespawn();sound(300,790,.4,'triangle');
   announce('RIDE THE CONVEYORS! Watch the robots and time the presses.',4200);
 }
@@ -5708,9 +5817,8 @@ function updateFactory(dt,t){
   // Responsive familiar walking/jumping. The resting character really
   // rides the belts and rotates with the cog, rather than only watching
   // cosmetic movement underneath.
-  const moving=V((keys.d?1:0)-(keys.a?1:0),0,(keys.s?1:0)-(keys.w?1:0));
+  const moving=movementInput();
   const hasInput=moving.lengthSq()>0;
-  if(hasInput)moving.normalize();
   c.velocity.lerp(moving.multiplyScalar(7.8),1-Math.exp(-dt*18));
   if(!hasInput&&c.velocity.length()<.08)c.velocity.set(0,0,0);
   if(c.grounded>=0)c.coyoteTime=.12;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
@@ -5786,7 +5894,7 @@ function updateFactory(dt,t){
     l.arm.rotation.z=l.side*.1;l.leg.rotation.z=0;
   }
   if(c.grounded===11&&p.distanceTo(c.exit.group.position)<2.68){
-    playing=false;
+    playing=false;clearKeys();$('controls').dataset.active='false';
     announce('ROBOT FACTORY COMPLETE!',2400);sound(390,1300,.40,'triangle');
     completionTimer=setTimeout(()=>{
       $('menuTitle').textContent='Eight Worlds Complete!';
@@ -5856,6 +5964,8 @@ window.addEventListener('resize',()=>{
 });
 
 animate();
+
+if(mobile)$('controlText').innerHTML='Left stick: move in any direction.<br>Right stick: rise or dive.';
 
 $('loading').textContent='Ready to play!';
 
