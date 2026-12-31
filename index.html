@@ -104,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.9.1</div>
+  <div id="version">Version 1.10.0</div>
 </div>
 
 <div id="message"></div>
@@ -141,7 +141,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.9.1</small>
+  <small>Version 1.10.0</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -1858,6 +1858,7 @@ function clearKeys(){
   if(tomb)tomb.jumpBuffer=0;
   if(sky)sky.jumpBuffer=0;
   if(tornado)tornado.jumpBuffer=0;
+  if(pirate)pirate.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2192,6 +2193,9 @@ function queueJump(){
     }
     if(world==='tornado'&&tornado){
       tornado.jumpBuffer=.17;
+    }
+    if(world==='pirate'&&pirate){
+      pirate.jumpBuffer=.17;
     }
   }
 
@@ -7588,16 +7592,503 @@ function updateTornado(dt,t){
     l.arm.rotation.z=!c.grounded?l.side*.24:l.side*.1;l.leg.rotation.z=0;
   }
   if(c.grounded&&p.distanceTo(c.portal.group.position)<2.25){
+    enterPirate();return;
+  }
+  tornadoCamera(dt);
+}
+
+
+// ========================================
+// WORLD 12: PIRATE'S COVE
+// ========================================
+let pirate=null;
+function createPirate(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x9cdbed);
+  scene.fog=new THREE.FogExp2(0xc7e8ed,.0067);
+  scene.add(new THREE.HemisphereLight(0xfff4db,0x46808a,1.85));
+  const sun=new THREE.DirectionalLight(0xffebc5,2.40);sun.position.set(-35,50,24);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0xb0dce8,.65);fill.position.set(20,8,-35);scene.add(fill);
+  let seed=497339;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.84,...opts});
+  const cubeGeo=new THREE.BoxGeometry(1,1,1),ballGeo=new THREE.SphereGeometry(1,14,10);
+  const rockGeo=new THREE.IcosahedronGeometry(1,1),cylGeo=new THREE.CylinderGeometry(1,1,1,12);
+  const taperGeo=new THREE.CylinderGeometry(.62,1,1,10);
+  const shared=new Set([cubeGeo,ballGeo,rockGeo,cylGeo,taperGeo]);
+  const staticRoots=[],platforms=[],cargo=[],cannons=[];
+  function box(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubeGeo,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,mat,x,y,z,sx,sy,sz,geo=ballGeo){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  function cylinder(parent,mat,x,y,z,rad,h,rx=0,ry=0,rz=0,geo=cylGeo){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(rad,h,rad);o.rotation.set(rx,ry,rz);return o;
+  }
+  function link(parent,mat,a,b,rad,geo=cylGeo){
+    const v=b.clone().sub(a),o=cylinder(parent,mat,(a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,rad,v.length(),0,0,0,geo);
+    o.quaternion.setFromUnitVectors(V(0,1,0),v.normalize());return o;
+  }
+  // Original procedural textures are generated locally; no extra image downloads.
+  function grain(kind){
+    const n=128,can=document.createElement('canvas');can.width=can.height=n;
+    const ctx=can.getContext('2d'),im=ctx.createImageData(n,n);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      let color,noise=(rnd()-.5)*23;
+      if(kind==='wood'){
+        noise+=8*Math.sin(y*.65+Math.sin(x*.07)*1.6)+4*Math.sin(y*1.9+x*.015);
+        const seam=y%16;noise-=seam===0?55:seam===1?24:0;
+        color=[174,118,70];
+      }else if(kind==='sand'){
+        noise+=8*Math.sin(x*.15+y*.11)+4*Math.cos(x*.21-y*.18);
+        color=[224,195,143];
+      }else{
+        noise+=12*Math.sin(x*.22+y*.32)+9*Math.sin(x*.05-y*.21);
+        color=[130,139,130];
+      }
+      const i=(y*n+x)*4;for(let j=0;j<3;j++)im.data[i+j]=clamp(color[j]+noise,0,255);im.data[i+3]=255;
+    }
+    ctx.putImageData(im,0,0);
+    const tex=new THREE.CanvasTexture(can);tex.colorSpace=THREE.SRGBColorSpace;
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+  }
+  const wood=M(0xe5c29a,{map:grain('wood')}),plank=M(0xe7cda5,{map:wood.map});
+  const darkWood=M(0x614128),hullWood=M(0x936143,{map:wood.map}),rim=M(0x3a2a25);
+  const sand=M(0xffe8b2,{map:grain('sand')}),stone=M(0xb0baac,{map:grain('rock'),flatShading:true});
+  const green=M(0x50885b),leafDark=M(0x2a6f43,{side:THREE.DoubleSide}),leafLight=M(0x6caa4c,{side:THREE.DoubleSide});
+  const bark=M(0x8b6746),rope=M(0xc4a875),brass=M(0xdca147,{metalness:.47,roughness:.42});
+  const iron=M(0x343d3d,{metalness:.43,roughness:.53}),black=M(0x1f292a);
+  const red=M(0x9d3b35,{side:THREE.DoubleSide}),canvas=M(0xefe2cb,{side:THREE.DoubleSide});
+  const foamMat=new THREE.MeshBasicMaterial({color:0xe4fff8,transparent:true,opacity:.6,depthWrite:false});
+  // Tiled wind-rippled water, with an independently animated bump layer.
+  const wn=256,wcan=document.createElement('canvas');wcan.width=wcan.height=wn;
+  const wctx=wcan.getContext('2d'),wim=wctx.createImageData(wn,wn);
+  for(let y=0;y<wn;y++)for(let x=0;x<wn;x++){
+    const a=x/wn*Math.PI*2,b=y/wn*Math.PI*2;
+    const ripple=Math.sin(5*a+3*b+.65*Math.sin(3*b))+Math.sin(3*a-7*b+.3*Math.sin(4*a))*.50+Math.cos(11*a+4*b)*.24;
+    const v=clamp(.46+ripple*.25,0,1),crest=Math.pow(v,5)*.8;
+    const i=(y*wn+x)*4;wim.data[i]=Math.round(9+21*v+crest*101);wim.data[i+1]=Math.round(104+51*v+crest*78);wim.data[i+2]=Math.round(125+47*v+crest*60);wim.data[i+3]=255;
+  }
+  wctx.putImageData(wim,0,0);
+  const waves=new THREE.CanvasTexture(wcan);waves.colorSpace=THREE.SRGBColorSpace;waves.wrapS=waves.wrapT=THREE.RepeatWrapping;waves.repeat.set(16,20);
+  const bump=waves.clone();bump.colorSpace=THREE.NoColorSpace;bump.repeat.set(23,28);
+  const waterMaterial=M(0xb6f2ec,{map:waves,bumpMap:bump,bumpScale:.18,roughness:.33,metalness:.1});
+  const waterGeo=new THREE.PlaneGeometry(220,260,mobile?32:54,mobile?40:65);waterGeo.rotateX(-Math.PI/2);
+  const water=mesh(waterGeo,waterMaterial,0,-.105,-54,scene);
+  const waterBase=waterGeo.attributes.position.array.slice();
+  const foam=[];
+  // Curved palm fronds, with tapered blades and a visible central rib.
+  function palm(parent,x,y,z,s=1){
+    const g=groupAt(parent,x,y,z);g.scale.setScalar(s);
+    const tip=V(r(-.55,.55),4.45,r(-.38,.38));
+    let prev=V();
+    for(let j=1;j<=9;j++){
+      const f=j/9,next=V(tip.x*f*f,tip.y*f,tip.z*f*f);
+      link(g,bark,prev,next,.135-.056*f,taperGeo);prev=next;
+    }
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4+r(-.17,.17),length=r(1.9,2.75),verts=[],ind=[];
+      for(let k=0;k<=9;k++){
+        const f=k/9,rad=length*f,w=.29*Math.sin(Math.PI*f)*(.92+.08*Math.cos(k*3));
+        const h=tip.y+Math.sin(Math.PI*f)*.69-.60*f*f;
+        verts.push(tip.x+Math.cos(a)*rad-Math.sin(a)*w,h,tip.z+Math.sin(a)*rad+Math.cos(a)*w,
+          tip.x+Math.cos(a)*rad,h+.06*Math.sin(Math.PI*f),tip.z+Math.sin(a)*rad,
+          tip.x+Math.cos(a)*rad+Math.sin(a)*w,h,tip.z+Math.sin(a)*rad-Math.cos(a)*w);
+        if(k<9){const i=k*3;ind.push(i,i+3,i+1,i+1,i+3,i+4,i+1,i+4,i+2,i+2,i+4,i+5);}
+      }
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(ind);geo.computeVertexNormals();
+      mesh(geo,j%3===0?leafLight:leafDark,0,0,0,g);
+    }
+    for(let j=0;j<3;j++)ell(g,darkWood,tip.x+Math.cos(j*2.09)*.14,tip.y-.14,tip.z+Math.sin(j*2.09)*.14,.13,.20,.15);
+    return g;
+  }
+  function chest(parent,x,z,s=1){
+    const g=groupAt(parent,x,.02,z);g.scale.setScalar(s);
+    box(g,darkWood,0,.33,0,1.65,.66,1.00);
+    const lid=cylinder(g,wood,0,.67,0,.51,1.65,0,0,Math.PI/2);
+    lid.scale.x=.56;lid.scale.z=.92;
+    for(const side of [-1,1]){
+      box(g,brass,side*.70,.35,0,.11,.73,1.045);
+      cylinder(g,brass,side*.70,.68,0,.525,.12,0,0,Math.PI/2).scale.x=.56;
+    }
+    box(g,brass,0,.55,.525,.26,.30,.045);
+    box(g,black,0,.56,.56,.061,.11,.02);
+    return g;
+  }
+  function barrel(parent,x,y,z,s=1){
+    const g=groupAt(parent,x,y,z);g.scale.setScalar(s);
+    cylinder(g,wood,0,.48,0,.40,.96);
+    ell(g,wood,0,.49,0,.43,.48,.43);
+    for(const h of [.17,.79])cylinder(g,iron,0,h,0,.425,.08);
+    cylinder(g,darkWood,0,.974,0,.39,.035);
+    return g;
+  }
+  function islandBackdrop(x,z,rx,rz){
+    const g=groupAt(scene,x,-.25,z);staticRoots.push(g);
+    ell(g,sand,0,.08,0,rx,.95,rz);
+    ell(g,green,0,.30,-rz*.04,rx*.79,1.14,rz*.77);
+    for(let i=0;i<6;i++){
+      const a=i/6*Math.PI*2+r(-.2,.2);
+      ell(g,stone,Math.cos(a)*rx*.60,.48,Math.sin(a)*rz*.57,r(1.5,3.0),r(.8,3.6),r(1.6,3.1),rockGeo).rotation.y=r(0,6);
+    }
+    for(let j=0;j<4;j++)palm(g,r(-rx*.49,rx*.49),.94,r(-rz*.45,rz*.45),r(.70,1.15));
+    const outline=mesh(new THREE.TorusGeometry(1,.018,5,64),foamMat,0,.25,0,g);
+    outline.rotation.x=-Math.PI/2;outline.scale.set(rx*1.03,rz*1.03,1);foam.push({o:outline,x:rx*1.03,z:rz*1.03,phase:r(0,6)});
+  }
+  for(const [x,z,rx,rz] of [[-23,0,12,10],[24,-9,11,9],[-29,-29,14,12],[28,-43,13,10],
+      [-28,-61,12,13],[27,-80,15,12],[-25,-104,16,11],[24,-121,13,14],[-46,-75,12,16],[43,-132,15,14]])islandBackdrop(x,z,rx,rz);
+  // Distant rocky headlands and high clouds frame the cove.
+  const headlands=groupAt(scene,0,0,0);staticRoots.push(headlands);
+  for(let i=0;i<11;i++){
+    const x=-79+i*15+r(-4,4),z=-162+r(-11,3);
+    ell(headlands,stone,x,1.8,z,r(7,13),r(5,17),r(7,13),rockGeo);
+    ell(headlands,green,x,5.8,z-1,r(5,8),r(4,9),r(5,8),rockGeo);
+  }
+  const cloudMat=M(0xf4f8f9,{roughness:1});
+  for(let i=0;i<(mobile?10:19);i++){
+    const g=groupAt(headlands,r(-98,98),r(23,43),r(-180,30));
+    for(let j=0;j<4;j++)ell(g,cloudMat,(j-1.5)*3.4,r(-.4,.8),r(-.7,.7),r(3.0,5.2),r(1.2,2.5),r(2.3,3.5));
+  }
+  // One continuously solid deck surface per platform. Foam, ropes and plank
+  // seam decorations are offset from that surface to prevent flickering.
+  function deck(q,material){
+    const {group:g,w,d}=q;
+    box(g,material,0,-.16,0,w,.32,d);
+    if(q.type!=='island'){
+      const count=Math.ceil(d/.62);
+      for(let i=1;i<count;i++)box(g,darkWood,0,.004,-d/2+d*i/count,w-.11,.008,.021);
+      for(const s of [-1,1]){
+        box(g,darkWood,s*(w/2-.08),-.02,0,.16,.07,d);
+        for(let j=0;j<Math.ceil(d/1.3);j++)box(g,iron,s*(w/2-.19),.009,-d/2+.45+j*1.3,.055,.012,.055);
+      }
+    }
+  }
+  function platform(x,z,w,d,top,type,amp=0,phase=0,period=5.0,checkpoint=false){
+    const group=groupAt(scene,x,top,z);
+    const q={i:platforms.length,x,z,w,d,top,baseX:x,baseTop:top,prevX:x,prevTop:top,prevRoll:0,roll:0,
+      group,type,amp,period,phase,checkpoint};
+    platforms.push(q);
+    if(type==='dock'||type==='island')staticRoots.push(group);
+    deck(q,type==='island'?sand:plank);
+    if(type==='island'){
+      box(group,sand,0,-.75,0,w*.97,1.25,d*.97);
+      for(const s of [-1,1])for(let j=0;j<4;j++){
+        ell(group,stone,s*(w*.48),-.62,-d*.38+j*d*.24,.55,.57,.85,rockGeo);
+      }
+      for(const s of [-1,1]){
+        palm(group,s*(w/2-.8),0,-d*.28,.92);
+        ell(group,green,s*(w/2-.55),.10,d*.28,.45,.16,.70);
+      }
+    }else if(type==='dock'){
+      for(const s of [-1,1])for(let j=0;j<Math.ceil(d/3.4);j++){
+        const zz=-d/2+.55+j*3.3;
+        cylinder(group,darkWood,s*(w/2-.34),-.74,zz,.20,2.3);
+        cylinder(group,rope,s*(w/2-.34),.38,zz,.23,.14);
+      }
+      for(const s of [-1,1])box(group,hullWood,s*(w/2-.15),-.43,0,.27,.25,d);
+    }else if(type==='raft'){
+      const n=7;
+      for(let j=0;j<n;j++){
+        const xx=-w/2+w*(j+.5)/n;
+        cylinder(group,hullWood,xx,-.41,0,w/n*.48,d*.97,Math.PI/2);
+      }
+      for(const side of [-1,1]){
+        box(group,darkWood,0,-.28,side*d*.34,w,.17,.24);
+        box(group,rope,0,.015,side*d*.35,w-.18,.035,.13);
+      }
+    }else{
+      // Tapered hull cross-sections: curved side panels, keel, structural ribs.
+      const verts=[],idx=[],sections=12;
+      for(let j=0;j<=sections;j++){
+        const f=j/sections,zz=(f-.5)*d,sw=w*(.43+.50*Math.pow(Math.sin(Math.PI*f),.58))/2;
+        verts.push(-sw,-.28,zz,-sw*.74,-1.05,zz,-sw*.28,-1.85,zz,0,-2.05,zz,
+          sw*.28,-1.85,zz,sw*.74,-1.05,zz,sw,-.28,zz);
+        if(j<sections)for(let k=0;k<6;k++){const a=j*7+k,b=a+7;idx.push(a,b,a+1,a+1,b,b+1);}
+      }
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();
+      const shell=hullWood.clone();shell.side=THREE.DoubleSide;
+      mesh(geo,shell,0,0,0,group);
+      // A darker keel and wooden side rails under the collision deck.
+      box(group,rim,0,-1.88,0,.31,.23,d*.79);
+      for(const s of [-1,1]){
+        box(group,rim,s*(w/2-.12),-.27,0,.22,.30,d*.97);
+        for(let j=0;j<5;j++){
+          const zz=(j-2)*d*.16;
+          box(group,iron,s*(w*.465),-.62,zz,.17,.25,.30);
+        }
+      }
+      // Masts and billowing canvas remain outside the central camera corridor.
+      for(const s of [-1,1]){
+        const mx=s*(w/2-.86),mz=s*d*.25;
+        cylinder(group,darkWood,mx,4.25,mz,.20,8.55);
+        cylinder(group,brass,mx,8.55,mz,.25,.21);
+        link(group,wood,V(mx-s*1.15,7.2,mz),V(mx+s*.95,7.2,mz),.11);
+        const geo=new THREE.PlaneGeometry(2.05,2.85,8,8),pos=geo.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const px=pos.getX(i),py=pos.getY(i),u=px/2.05+.5,v=py/2.85+.5;
+          pos.setZ(i,Math.sin(Math.PI*u)*Math.sin(Math.PI*v)*.52);
+        }
+        geo.computeVertexNormals();mesh(geo,s===1?red:canvas,mx-s*.09,5.73,mz,group);
+        link(group,rope,V(mx,7.65,mz),V(mx-s*.84,.25,mz+1.75),.041);
+        link(group,rope,V(mx,7.65,mz),V(mx-s*.88,.25,mz-1.75),.041);
+        barrel(group,mx-s*.03,0,mz+s*.8,.66);
+      }
+    }
+    return q;
+  }
+  const start=platform(0,5,13,13,1.25,'dock');
+  platform(-2.3,-6,5.5,5.2,1.0,'raft',1.65,.2,4.8);
+  platform(2.6,-13.1,5.5,5.2,1.0,'raft',1.55,1.4,5.2);
+  platform(-2.15,-20.2,5.7,5.2,1.05,'raft',1.45,2.1,4.7);
+  const ship1=platform(0,-30.5,12,11,1.65,'ship',.42,1.0,5.6);
+  const dock1=platform(0,-43.5,10.4,11,1.25,'dock');
+  const mid=platform(0,-54,14,10,1.25,'island',0,0,0,true);
+  platform(-2.9,-63,5.5,5.4,1.05,'raft',1.55,1.8,4.8);
+  platform(2.45,-70.5,5.7,5.4,1.05,'raft',1.55,.5,5.2);
+  const ship2=platform(0,-82,13,12,1.65,'ship',.48,2.4,5.4);
+  const dock2=platform(0,-96,13,14,1.25,'dock');
+  const end=platform(0,-110,15,12,1.25,'island');
+  for(const q of [start,dock1,dock2]){
+    for(const s of [-1,1]){
+      barrel(q.group,s*(q.w/2-.65),0,q.d*.36,.85);
+      chest(q.group,s*(q.w/2-1.02),-q.d*.34,.75);
+    }
+  }
+  for(const q of [mid,end]){
+    for(const s of [-1,1]){
+      chest(q.group,s*(q.w/2-1.20),q.d*.24,1.20);
+      barrel(q.group,s*(q.w/2-.66),0,-q.d*.42,.76);
+    }
+  }
+  const sealMat=M(0x34dbb2,{emissive:0x158c72,emissiveIntensity:.7});
+  const seal=mesh(new THREE.TorusGeometry(1.66,.075,8,52),sealMat,0,.055,0,mid.group);
+  seal.rotation.x=-Math.PI/2;
+  for(const s of [-1,1]){
+    cylinder(mid.group,brass,s*2.2,.31,0,.17,.62);
+    ell(mid.group,sealMat,s*2.2,.75,0,.23,.23,.23);
+  }
+  // A side-mounted ship crane supports the pendulum cargo without blocking
+  // the forward camera. The moving crate and collision use the same pose.
+  function swing(q,localZ,phase){
+    const root=groupAt(q.group,0,0,localZ);
+    const mastX=q.w/2-.75;
+    cylinder(root,darkWood,mastX,3.65,0,.25,7.3);
+    link(root,wood,V(mastX,7.15,0),V(0,7.15,0),.18);
+    link(root,rope,V(mastX,7.6,0),V(.1,7.15,0),.065);
+    const pivot=groupAt(root,0,7.05,0),load=groupAt(pivot,0,-4.68,0);
+    cylinder(pivot,rope,0,-2.16,0,.052,4.32);
+    box(load,wood,0,0,0,1.62,1.33,1.22);
+    for(const s of [-1,1]){
+      box(load,darkWood,s*.67,0,0,.16,1.39,1.30);
+      box(load,darkWood,0,s*.56,0,1.68,.15,1.29);
+      box(load,brass,s*.59,-.39,.626,.13,.13,.035);
+    }
+    box(load,darkWood,0,0,.636,1.57,.13,.06,0,0,.59);
+    cargo.push({q,root,pivot,load,phase,len:4.68,localZ,angle:0,x:0,y:0,z:0,period:q.i===4?4.6:4.2});
+  }
+  swing(ship1,-.55,.65);swing(ship2,-.8,2.1);
+  // Real projectiles cross the walkable surface after an amber warning.
+  function cannon(q,z,side,period,offset){
+    const cx=side*(q.w/2+.85),g=groupAt(scene,cx,q.top+.06,z);staticRoots.push(g);
+    box(g,darkWood,0,.20,0,1.84,.40,1.44);
+    for(const s of [-1,1])ell(g,wood,s*.52,.28,s*.57,.32,.40,.29);
+    cylinder(g,iron,-side*.20,.67,0,.33,1.74,0,0,Math.PI/2);
+    cylinder(g,iron,-side*1.02,.67,0,.40,.18,0,0,Math.PI/2);
+    cylinder(g,black,-side*1.125,.67,0,.23,.025,0,0,Math.PI/2);
+    const ball=ell(scene,iron,0,0,0,.36,.36,.36);ball.visible=false;
+    const warn=new THREE.MeshBasicMaterial({color:0xffbc57,transparent:true,opacity:.10,depthWrite:false});
+    const stripe=box(scene,warn,0,q.top+.016,z,q.w-.08,.012,.66);
+    const lamp=ell(scene,new THREE.MeshBasicMaterial({color:0xffdb8c,transparent:true,opacity:0,depthWrite:false}),cx-side*1.15,q.top+.75,z,.45,.45,.45);
+    const puffMat=new THREE.MeshBasicMaterial({color:0xd7d2bc,transparent:true,opacity:0,depthWrite:false});
+    const puff=ell(scene,puffMat,cx-side*1.25,q.top+.78,z,.6,.6,.6);puff.visible=false;
+    cannons.push({q,z,side,period,offset,cx,ball,warn,stripe,lamp,puff,phase:'safe',x:0,y:0,rad:.36});
+  }
+  cannon(dock1,-44.1,-1,4.4,.3);
+  cannon(dock2,-93.8,1,4.5,1.4);cannon(dock2,-99.0,-1,4.9,3.0);
+  const portal=makePortal(scene,0,end.top+1.80,-114.45,1.74);
+  // Static props with identical materials/geometry are instanced; moving
+  // ships, rafts, cargo and projectiles remain independent for collision.
+  scene.updateMatrixWorld(true);
+  const batchMap=new Map();
+  for(const root of staticRoots)root.traverse(o=>{
+    if(!o.isMesh||!shared.has(o.geometry)||Array.isArray(o.material))return;
+    const k=o.geometry.uuid+':'+o.material.uuid;
+    if(!batchMap.has(k))batchMap.set(k,[]);batchMap.get(k).push(o);
+  });
+  for(const objects of batchMap.values()){
+    if(objects.length<4)continue;
+    const first=objects[0],batch=new THREE.InstancedMesh(first.geometry,first.material,objects.length);
+    objects.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,platforms,cargo,cannons,portal,sealMat,water,waves,bump,waterBase,foam,
+    checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
+}
+function piratePoseAt(q,time){
+  if(q.type!=='raft'&&q.type!=='ship')return {x:q.baseX,top:q.baseTop,roll:0};
+  const f=time*Math.PI*2/q.period+q.phase,raft=q.type==='raft';
+  return {x:q.baseX+q.amp*Math.sin(f),top:q.baseTop+(raft?.19:.24)*Math.sin(f*1.26+.5),
+    roll:(raft?.047:.084)*Math.sin(f+.65)};
+}
+function piratePlatformPose(q,time,reset=false){
+  const pose=piratePoseAt(q,time);
+  q.prevX=reset?pose.x:q.x;q.prevTop=reset?pose.top:q.top;q.prevRoll=reset?pose.roll:q.roll;
+  q.x=pose.x;q.top=pose.top;q.roll=pose.roll;
+  q.group.position.set(q.x,q.top,q.z);q.group.rotation.z=q.roll;
+}
+function pirateHeight(q,x,prev=false){
+  return prev?q.prevTop+(x-q.prevX)*Math.tan(q.prevRoll):q.top+(x-q.x)*Math.tan(q.roll);
+}
+function pirateInside(q,x,z){
+  return Math.abs(x-q.x)<=q.w/2*Math.cos(q.roll)+.12&&Math.abs(z-q.z)<=q.d/2+.12;
+}
+function pirateCargoPose(q,time){
+  q.angle=.95*Math.sin(time*Math.PI*2/q.period+q.phase);
+  q.pivot.rotation.z=q.angle;
+  // Same transform as the visible suspended crate, including ship roll.
+  q.root.updateWorldMatrix(true,true);
+  const v=q.load.getWorldPosition(V());q.x=v.x;q.y=v.y;q.z=v.z;
+}
+function pirateCannonPose(q,time){
+  const age=((time+q.offset)%q.period+q.period)%q.period,fire=q.period-1.65,warning=fire-.88;
+  q.phase=age<warning?'safe':age<fire?'warning':'flight';
+  q.warn.opacity=q.phase==='safe'?.08:q.phase==='warning'?.31+.15*Math.sin(age*30):.24;
+  q.warn.color.setHex(q.phase==='flight'?0xff6c37:0xffc86b);
+  q.lamp.material.opacity=q.phase==='warning'?.48+.28*Math.sin(age*37):0;
+  q.ball.visible=q.phase==='flight';q.puff.visible=q.phase==='flight'&&age-fire<.38;
+  if(q.ball.visible){
+    const f=clamp((age-fire)/1.65,0,1);
+    q.x=lerp(q.cx-q.side*.90,-q.cx-q.side*.7,f);
+    q.y=q.q.top+.60+.49*Math.sin(f*Math.PI);
+    q.ball.position.set(q.x,q.y,q.z);
+    if(q.puff.visible){
+      const a=(age-fire)/.38;q.puff.scale.setScalar(.30+1.15*a);q.puff.material.opacity=.48*(1-a);
+    }
+  }
+}
+function pirateCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,6.1,11.6));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8.5));
+  camera.lookAt(player.position.x,player.position.y+.35,player.position.z-3.3);
+}
+function pirateRespawn(reason=''){
+  const c=pirate,q=c.platforms[c.checkpoint];
+  resetMotion();c.courseTime=0;
+  c.platforms.forEach(p=>piratePlatformPose(p,0,true));
+  c.cargo.forEach(h=>pirateCargoPose(h,0));c.cannons.forEach(h=>pirateCannonPose(h,0));
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=.90;c.passed=q.i;
+  c.sealMat.color.setHex(c.checkpoint?0xa4ffdd:0x34dbb2);
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Treasure Island':'Checkpoint: Harbor';
+  $('score').textContent='Cove platforms: '+c.passed+' / 11';
+  $('pressStatus').style.display='none';pirateCamera(0,true);
+  if(reason){sound(185,82,.3,'triangle');announce(reason+' Back to your checkpoint!',2200);}
+}
+function enterPirate(){
+  if(!pirate)pirate=createPirate();
+  world='pirate';playing=true;pirate.checkpoint=0;
+  pirate.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Pirate’s Cove';setTouchMode('jump');
+  pirateRespawn();sound(300,840,.4,'triangle');
+  announce('PIRATE’S COVE! Leap between rafts, dodge swinging cargo and cannonballs!',4300);
+}
+function updatePirate(dt,t){
+  const c=pirate,p=player.position;animatePortal(c.portal,t);
+  c.waves.offset.set((t*.013)%1,(t*.018)%1);c.bump.offset.set((t*-.020)%1,(t*.024)%1);
+  const a=c.water.geometry.attributes.position,base=c.waterBase;
+  for(let i=0;i<a.count;i++){
+    const x=base[i*3],z=base[i*3+2];
+    a.setY(i,.082*Math.sin(x*.27+z*.31+t*1.65)+.043*Math.sin(x*.49-z*.22-t*1.4));
+  }
+  a.needsUpdate=true;c.water.geometry.computeVertexNormals();
+  for(const f of c.foam){
+    const pulse=1+.016*Math.sin(t*1.2+f.phase);
+    f.o.scale.set(f.x*pulse,f.z*pulse,1);
+  }
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.platforms.forEach(q=>piratePlatformPose(q,c.courseTime));
+  c.cargo.forEach(q=>pirateCargoPose(q,c.courseTime));c.cannons.forEach(q=>pirateCannonPose(q,c.courseTime));
+  // Ride the moving deck, including the actual change in its tilted surface.
+  if(c.grounded>=0){
+    const q=c.platforms[c.grounded],before=pirateHeight(q,p.x,true);
+    const local=(p.x-q.prevX)/Math.cos(q.prevRoll);
+    p.x=q.x+local*Math.cos(q.roll);p.y+=pirateHeight(q,p.x)-before;
+  }
+  const input=movementInput(),moving=input.lengthSq()>0;
+  c.velocity.lerp(input.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,500,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25;
+  p.addScaledVector(c.velocity,dt);c.verticalVelocity-=16.7*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    let land=null,high=-Infinity;
+    for(const q of c.platforms){
+      if(!pirateInside(q,p.x,p.z))continue;
+      const h=pirateHeight(q,p.x),oldH=pirateHeight(q,p.x,true);
+      if(oldFeet>=Math.min(oldH,h)-.17&&p.y-1.25<=h&&h>high){land=q;high=h;}
+    }
+    if(land){
+      p.y=high+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.13;
+      if(land.i>c.passed)c.passed=land.i;
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.sealMat.color.setHex(0xa4ffdd);
+        $('checkpoint').textContent='Checkpoint: Treasure Island';announce('TREASURE ISLAND CHECKPOINT SAVED!',2200);sound(440,1120,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,500,.16,'triangle');}
+    }
+  }
+  if(c.invulnerable<=0){
+    for(const q of c.cargo){
+      if(Math.abs(p.x-q.x)<1.16&&Math.abs(p.z-q.z)<.91&&p.y-1.25<q.y+.76&&p.y+1.30>q.y-.76){
+        pirateRespawn('Swinging cargo hit you!');return;
+      }
+    }
+    for(const q of c.cannons){
+      if(q.phase==='flight'&&Math.hypot(p.x-q.x,p.z-q.z)<q.rad+.46&&p.y-1.25<q.y+q.rad&&p.y+1.3>q.y-q.rad){
+        pirateRespawn('A cannonball hit you!');return;
+      }
+    }
+  }
+  if(p.y-1.25<-.12||Math.abs(p.x)>18||p.z>17||p.z<-122){
+    pirateRespawn('You fell into the sea!');return;
+  }
+  $('score').textContent='Cove platforms: '+c.passed+' / 11';
+  const warning=c.cannons.some(q=>q.phase==='warning'&&Math.abs(p.z-q.z)<6);
+  const firing=c.cannons.some(q=>q.phase==='flight'&&Math.abs(p.z-q.z)<5);
+  const swing=c.cargo.some(q=>Math.abs(p.z-q.z)<4);
+  $('pressStatus').style.display=warning||firing||swing?'block':'none';
+  if(warning)$('pressStatus').textContent='CANNON LOADING — GET READY!';
+  else if(firing)$('pressStatus').textContent='CANNONBALL — DODGE OR JUMP!';
+  else if(swing)$('pressStatus').textContent='WATCH THE SWINGING CARGO!';
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.15:(moving?-.12:0),1-Math.exp(-dt*14));
+  body.rotation.z=lerp(body.rotation.z,airborne?0:c.platforms[c.grounded].roll*.55,1-Math.exp(-dt*8));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.72:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
     playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
-    announce('TORNADO ALLEY COMPLETE!',2400);sound(390,1300,.40,'triangle');
+    announce('PIRATE’S COVE COMPLETE!',2400);sound(390,1300,.4,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Eleven Worlds Complete!';
-      $('instructions').textContent='You made it to the rescue base! 11 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Pirate’s Cove';
+      $('menuTitle').textContent='Twelve Worlds Complete!';
+      $('instructions').textContent='You reached the pirate treasure! 12 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Crystal Caverns';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  tornadoCamera(dt);
+  pirateCamera(dt);
 }
 
 
@@ -7618,7 +8109,8 @@ const developerWorlds=[
   {key:'factory',name:'Robot Factory',start:enterFactory},
   {key:'tomb',name:'Pharaoh’s Tomb',start:enterTomb},
   {key:'sky',name:'Sky Kingdom',start:enterSky},
-  {key:'tornado',name:'Tornado Alley',start:enterTornado}
+  {key:'tornado',name:'Tornado Alley',start:enterTornado},
+  {key:'pirate',name:'Pirate’s Cove',start:enterPirate}
 ];
 const developerButtons=[];
 function closeDeveloper(restoreFocus=true){
@@ -7735,6 +8227,8 @@ function animate(){
     updateSky(dt,t);
   }else if(world==='tornado'){
     updateTornado(dt,t);
+  }else if(world==='pirate'){
+    updatePirate(dt,t);
   }
 
   renderer.render(
@@ -7747,7 +8241,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:tornado.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:pirate.scene,
     camera
   );
 }
