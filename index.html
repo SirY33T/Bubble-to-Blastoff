@@ -75,7 +75,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.7.0</div>
+  <div id="version">Version 1.8.0</div>
 </div>
 
 <div id="message"></div>
@@ -112,7 +112,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.7.0</small>
+  <small>Version 1.8.0</small>
 </div>
 
 <script type="module">
@@ -1807,6 +1807,7 @@ function clearKeys(){
   if(frozen)frozen.jumpBuffer=0;
   if(factory)factory.jumpBuffer=0;
   if(tomb)tomb.jumpBuffer=0;
+  if(sky)sky.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2135,6 +2136,9 @@ function queueJump(){
     }
     if(world==='tomb'&&tomb){
       tomb.jumpBuffer=.17;
+    }
+    if(world==='sky'&&sky){
+      sky.jumpBuffer=.17;
     }
   }
 
@@ -6339,16 +6343,438 @@ function updateTomb(dt,t){
     l.arm.rotation.z=l.side*.1;l.leg.rotation.z=0;
   }
   if(c.grounded===10&&p.distanceTo(c.exit.group.position)<2.42){
-    playing=false;clearKeys();$('controls').dataset.active='false';
-    announce('PHARAOH’S TOMB COMPLETE!',2400);sound(390,1300,.40,'triangle');
+    enterSky();return;
+  }
+  tombCamera(dt);
+}
+
+
+// ========================================
+// WORLD 10: SKY KINGDOM
+// ========================================
+let sky=null;
+function createSky(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x86ccea);
+  scene.fog=new THREE.FogExp2(0xaadcf1,.0078);
+  scene.add(new THREE.HemisphereLight(0xe8f8ff,0x749b85,1.94));
+  const sun=new THREE.DirectionalLight(0xffeed0,2.6);sun.position.set(-35,56,19);scene.add(sun);
+  const bounce=new THREE.DirectionalLight(0xc1eafa,.63);bounce.position.set(20,4,-30);scene.add(bounce);
+  let seed=724191;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.8,...opts});
+  const cubeGeo=new THREE.BoxGeometry(1,1,1),ballGeo=new THREE.SphereGeometry(1,16,12);
+  const stoneGeo=new THREE.IcosahedronGeometry(1,1);
+  const cylinderGeo=new THREE.CylinderGeometry(1,1,1,16);
+  const coneGeo=new THREE.ConeGeometry(1,1,16);
+  const cloudGeo=new THREE.SphereGeometry(1,mobile?10:16,mobile?8:12);
+  function box(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubeGeo,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,mat,x,y,z,sx,sy,sz,geo=ballGeo){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  function cylinder(parent,mat,x,y,z,rad,h,rx=0,ry=0,rz=0){
+    const o=mesh(cylinderGeo,mat,x,y,z,parent);o.scale.set(rad,h,rad);o.rotation.set(rx,ry,rz);return o;
+  }
+  function cone(parent,mat,x,y,z,rad,h,rx=0,ry=0,rz=0){
+    const o=mesh(coneGeo,mat,x,y,z,parent);o.scale.set(rad,h,rad);o.rotation.set(rx,ry,rz);return o;
+  }
+  const sharedGeo=new Set([cubeGeo,ballGeo,stoneGeo,cylinderGeo,coneGeo,cloudGeo]);
+  // Subtle grain and stone seams are painted procedurally for the floating islands.
+  function grainTexture(kind){
+    const can=document.createElement('canvas');can.width=can.height=128;
+    const ctx=can.getContext('2d'),im=ctx.createImageData(128,128);
+    const base=kind==='grass'?[87,142,80]:kind==='marble'?[213,222,220]:[127,137,129];
+    for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+      let n=(rnd()-.5)*30+Math.sin(x*.13+y*.08)*6+Math.sin(y*.4)*3;
+      if(kind==='marble'){
+        const seam=Math.min(x%32,32-x%32,y%32,32-y%32);
+        if(seam<1.25)n-=37;
+      }
+      const i=(y*128+x)*4;
+      for(let c=0;c<3;c++)im.data[i+c]=clamp(base[c]+n,0,255);
+      im.data[i+3]=255;
+    }
+    ctx.putImageData(im,0,0);
+    const tex=new THREE.CanvasTexture(can);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+  }
+  const grass=M(0xd1e4bd,{map:grainTexture('grass')});
+  const rock=M(0xd2c8b6,{map:grainTexture('rock'),flatShading:true});
+  const darkRock=M(0x687e88,{flatShading:true});
+  const limestone=M(0xf6f8ed,{map:grainTexture('marble')});
+  const pale=M(0xeee9d0),rim=M(0xf2bc59,{metalness:.27,roughness:.55});
+  const teal=M(0x306f8d),navy=M(0x285471),copper=M(0xdda851,{metalness:.4});
+  const leaves=M(0x589858),leafLight=M(0x86b965),bark=M(0x826645);
+  const cloudWhite=M(0xeafaff,{roughness:1});
+  const cloudShade=M(0xc7dfee,{roughness:1});
+  const cloudBright=M(0xffffff,{roughness:1});
+  const stormDark=M(0x536e92,{roughness:1}),stormLight=M(0x7c9bb3);
+  const staticRoots=[],waterfalls=[],banners=[],platforms=[],stormClouds=[];
+  const clouds=new THREE.Group();scene.add(clouds);staticRoots.push(clouds);
+  // Layered drifting-looking cloud bank below the entire route. The actual
+  // cloud sea is decorative; falling into it always returns to a checkpoint.
+  for(let i=0;i<(mobile?60:100);i++){
+    const x=r(-48,48),z=r(-136,29),y=r(2.0,6.4),sx=r(5,13);
+    ell(clouds,i%3===0?cloudShade:cloudWhite,x,y,z,sx,r(.8,2.1),r(3,8),cloudGeo);
+    if(i%2===0)ell(clouds,cloudBright,x+r(-2,2),y+r(.4,1.5),z+r(-2,2),sx*.65,r(1.1,2.5),r(2,5.5),cloudGeo);
+  }
+  for(let i=0;i<(mobile?16:28);i++){
+    const side=i%2===0?-1:1;
+    const x=side*r(22,65),z=r(-154,30),y=r(13,28),s=r(3.7,9);
+    ell(clouds,cloudWhite,x,y,z,s,r(1,2.4),s*.56,cloudGeo);
+    ell(clouds,cloudBright,x+s*.22,y+.8,z,s*.52,r(.8,1.8),s*.43,cloudGeo);
+  }
+  function flyingRock(parent,w,d,depth){
+    // Tapered, irregular undersides give islands a visible floating silhouette.
+    const rows=3;
+    for(let i=0;i<rows;i++){
+      const f=1-i*.25;
+      const chunk=ell(parent,i===2?darkRock:rock,0,-.9-i*depth*.25,0,w*.51*f,depth*.36,d*.52*f,stoneGeo);
+      chunk.rotation.y=r(-.22,.22);
+    }
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      ell(parent,i%2?rock:darkRock,Math.cos(a)*w*.37,-depth*.35,Math.sin(a)*d*.36,w*.19,depth*.30,d*.2,stoneGeo).rotation.y=a;
+    }
+  }
+  function tree(parent,x,y,z,scale=1){
+    const g=groupAt(parent,x,y,z);g.scale.setScalar(scale);
+    cylinder(g,bark,0,.8,0,.115,1.6);
+    ell(g,leaves,0,1.8,0,.71,.97,.65,stoneGeo);
+    ell(g,leafLight,-.37,1.65,.10,.48,.61,.48,stoneGeo);
+    ell(g,leafLight,.37,2.03,-.13,.45,.56,.42,stoneGeo);return g;
+  }
+  function flag(parent,x,y,z,side=1){
+    const g=groupAt(parent,x,y,z);
+    cylinder(g,copper,0,.9,0,.045,1.8);ell(g,rim,0,1.83,0,.08,.08,.08);
+    const cloth=new THREE.Mesh(new THREE.PlaneGeometry(.92,.55,5,2),
+      new THREE.MeshStandardMaterial({color:0x286b9e,side:THREE.DoubleSide,roughness:.9}));
+    cloth.position.set(side*.47,1.48,0);g.add(cloth);
+    box(g,rim,side*.47,1.48,.017,.07,.55,.025);
+    banners.push({cloth,phase:r(0,6),side});
+  }
+  function waterfall(parent,x,y,z,s){
+    const g=groupAt(parent,x,y,z);
+    const water=new THREE.MeshBasicMaterial({color:0xa7e6ff,transparent:true,opacity:.54,depthWrite:false,side:THREE.DoubleSide});
+    const w=box(g,water,0,-s*.48,0,.55,s,.15);
+    const foam=new THREE.MeshBasicMaterial({color:0xeffcff,transparent:true,opacity:.65,depthWrite:false});
+    const droplets=[];
+    for(let i=0;i<5;i++)droplets.push(ell(g,foam,r(-.23,.23),-i*s/5,.03,.08,.28,.10));
+    waterfalls.push({w,droplets,s});
+  }
+  function distantIsland(x,y,z,w,d){
+    const g=groupAt(scene,x,y,z);staticRoots.push(g);
+    box(g,grass,0,-.23,0,w,.5,d);
+    flyingRock(g,w,d,w*.65);
+    tree(g,-w*.24,.02,-d*.16,r(1,1.7));tree(g,w*.26,.03,d*.20,r(.85,1.2));
+    return g;
+  }
+  for(let i=0;i<8;i++){
+    const side=i%2?-1:1;
+    distantIsland(side*r(23,46),r(9,18),-12-i*15,r(8,15),r(6,12));
+  }
+  function tower(parent,x,y,z,rad,h){
+    const g=groupAt(parent,x,y,z);
+    cylinder(g,limestone,0,h*.5,0,rad,h);
+    cylinder(g,pale,0,h*.78,0,rad*1.07,.33);
+    cylinder(g,rim,0,h*.93,0,rad*1.13,.19);
+    cylinder(g,limestone,0,h,0,rad*1.17,.52);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      box(g,pale,Math.cos(a)*rad*.98,h+.38,Math.sin(a)*rad*.98,.36,.46,.40,0,-a,0);
+    }
+    cone(g,teal,0,h+1.28,0,rad*1.25,2.35);
+    ell(g,rim,0,h+2.53,0,.13,.17,.13);
+    for(const side of [-1,1]){
+      box(g,navy,0,h*.54,side*(rad+.013),.28,.78,.035);
+      box(g,navy,side*(rad+.013),h*.31,0,.035,.63,.28);
+    }
+    return g;
+  }
+  // A distant citadel provides a clear destination, not geometry in the
+  // camera path. The actual castle sits on the final playable island.
+  const citadel=distantIsland(22,19,-132,17,14);
+  box(citadel,limestone,0,2.4,0,7.2,4.8,6.4);
+  for(const side of [-1,1]){tower(citadel,side*3.9,0,2,1.35,6.5);tower(citadel,side*3.9,0,-2.9,1.35,8.1);}
+  function island(x,z,w,d,top,checkpoint=false){
+    const group=groupAt(scene,x,top,z);
+    const i=platforms.length;
+    box(group,rock,0,-.58,0,w,1.14,d);
+    box(group,grass,0,-.125,0,w,.25,d);
+    flyingRock(group,w,d,Math.min(w,d)*.73+1.7);
+    // Ivory walking surface with a grass edge; the top is exactly collision height.
+    box(group,limestone,0,-.024,0,w-.52,.048,d-.52);
+    for(const side of [-1,1]){
+      box(group,rim,side*(w/2-.25),.012,0,.11,.025,d-.24);
+      box(group,rim,0,.012,side*(d/2-.25),w-.24,.025,.11);
+    }
+    const q={i,x,z,w,d,top,baseX:x,baseTop:top,group,checkpoint,dx:0,dy:0,type:'island'};
+    platforms.push(q);staticRoots.push(group);return q;
+  }
+  function cloudPlatform(x,z,w,d,top,type,amp,period,phase){
+    const group=groupAt(scene,x,top,z);const i=platforms.length;
+    // A clearly bounded, flat mist deck is the exact walkable footprint.
+    box(group,cloudWhite,0,-.23,0,w,.46,d);
+    box(group,cloudBright,0,-.025,0,w-.10,.05,d-.10);
+    for(let j=0;j<8;j++){
+      const angle=j*Math.PI/4;
+      ell(group,j%2?cloudShade:cloudWhite,Math.cos(angle)*w*.28,-.44,Math.sin(angle)*d*.28,w*.29,.62,d*.27,cloudGeo);
+    }
+    box(group,new THREE.MeshBasicMaterial({color:0x8be5ff}),0,.008,-d/2+.16,w-.28,.017,.10);
+    box(group,new THREE.MeshBasicMaterial({color:0x8be5ff}),0,.008,d/2-.16,w-.28,.017,.10);
+    const q={i,x,z,w,d,top,baseX:x,baseTop:top,group,checkpoint:false,dx:0,dy:0,type,amp,period,phase};
+    platforms.push(q);return q;
+  }
+  // A staggered but forgiving opening ascent. Platforms are not aligned so
+  // simply holding forward cannot clear the route.
+  const start=island(0,5,11,11,12);
+  island(-3.65,-5.6,5.6,5.8,12.45);
+  island(3.25,-12.5,5.7,5.8,12.85);
+  island(-2.9,-19.8,5.8,5.7,13.05);
+  const terrace=island(0,-29,12,10,13.4);
+  // Wind bridge is a floating stone causeway with no invisible guardrails.
+  const bridge=island(0,-42.1,5.2,16.2,13.4);
+  bridge.type='bridge';
+  const mid=island(0,-55.0,12,9.6,13.4,true);
+  cloudPlatform(0,-65.0,5.8,5.5,14.1,'drift',2.7,5.3,.4);
+  cloudPlatform(1.5,-73.2,5.7,5.6,14.7,'lift',1.05,4.9,1.1);
+  cloudPlatform(-1.9,-81.2,6.0,5.7,15.05,'drift',2.05,5.8,2.0);
+  const landing=island(0,-89.1,11,8.0,15.35);
+  const court=island(0,-99.4,13,15.0,15.35);
+  const castle=island(0,-116.0,15,12.0,16.0);
+  // Garden and waterfalls safely off to the side of playable decks.
+  for(const q of [start,terrace,mid,landing,castle]){
+    for(const side of [-1,1]){
+      const x=side*(q.w/2-.56);
+      const root=groupAt(q.group,x,0,-q.d*.32);tree(root,0,0,0,.82);
+      flag(q.group,x,0,q.d*.30,side);
+      if(q!==landing)waterfall(q.group,side*(q.w/2+.08),-.14,0,5.8);
+      for(let i=0;i<3;i++){
+        const a=side*(q.w/2-.18);
+        ell(q.group,leaves,a,.12,q.d*.41-i*.36,.14,.18,.18,stoneGeo);
+      }
+    }
+  }
+  // Trees/flags outside the safe central jump trajectory; the castle is an
+  // open gatehouse, so its towers never obscure the skeleton.
+  for(const side of [-1,1]){
+    tower(castle.group,side*5.6,0,-2.1,1.45,6.4);
+    box(castle.group,limestone,side*6.6,1.3,-5.2,1.0,2.6,1.15);
+    box(castle.group,teal,side*5.65,2.9,-3.55,.55,1.2,.06);
+    for(let i=0;i<3;i++){
+      const x=side*(3.65+i*.92);
+      box(castle.group,limestone,x,1.12,-5.3,.9,2.24,.9);
+      box(castle.group,pale,x,2.50,-5.3,.58,.52,.95);
+    }
+  }
+  const portal=makePortal(scene,0,18.05,-119.3,1.85);
+  const seal=groupAt(scene,0,mid.top+.035,mid.z);
+  const sealMat=M(0x3df4b0,{emissive:0x0ab578,emissiveIntensity:.68});
+  mesh(new THREE.TorusGeometry(1.75,.075,10,48),sealMat,0,0,0,seal).rotation.x=-Math.PI/2;
+  mesh(new THREE.TorusGeometry(1.17,.032,8,48),sealMat,0,0,0,seal).rotation.x=-Math.PI/2;
+  for(const side of [-1,1]){
+    cylinder(seal,copper,side*2.25,.46,0,.18,.92);
+    ell(seal,sealMat,side*2.25,1.0,0,.24,.24,.24);
+  }
+  // Wind ribbons communicate which way the actual force is pushing.
+  const windCount=mobile?32:58,windPositions=new Float32Array(windCount*6),windSeeds=[];
+  for(let i=0;i<windCount;i++)windSeeds.push([r(0,1),r(-49.6,-35.0),r(13.9,17.0),r(.55,1.35)]);
+  const windGeo=new THREE.BufferGeometry();windGeo.setAttribute('position',new THREE.BufferAttribute(windPositions,3));
+  const windMaterial=new THREE.LineBasicMaterial({color:0xe7fcff,transparent:true,opacity:.56,depthWrite:false});
+  const windLines=new THREE.LineSegments(windGeo,windMaterial);scene.add(windLines);
+  // Two charged storm cells mark a circular strike area before discharging.
+  // Strike area, height and actual collision tests all use the same radius.
+  function storm(x,z,period,offset){
+    const top=court.top,rad=3.0;
+    const group=groupAt(scene,x,top+7.6,z);
+    ell(group,stormDark,-1.05,.05,0,1.65,.90,1.20,cloudGeo);
+    ell(group,stormDark,1.17,.03,0,1.6,.86,1.2,cloudGeo);
+    ell(group,stormLight,0,.57,0,1.72,1.08,1.28,cloudGeo);
+    ell(group,stormDark,0,-.18,.16,1.8,.7,1.36,cloudGeo);
+    const discMat=new THREE.MeshBasicMaterial({color:0x70b9e0,transparent:true,opacity:.10,depthWrite:false,side:THREE.DoubleSide});
+    const disc=mesh(new THREE.CircleGeometry(rad,48),discMat,x,top+.018,z,scene);disc.rotation.x=-Math.PI/2;
+    const edgeMat=new THREE.MeshBasicMaterial({color:0xbbebff,transparent:true,opacity:.64,depthWrite:false});
+    const edge=mesh(new THREE.TorusGeometry(rad,.046,6,56),edgeMat,x,top+.028,z,scene);edge.rotation.x=-Math.PI/2;
+    const path=[];
+    for(let i=0;i<9;i++)path.push(V(x+(i===0||i===8?0:Math.sin(i*4.1)*.53),top+7.1-i*7.1/8,z+Math.cos(i*3.2)*.16));
+    const lineGeo=new THREE.BufferGeometry().setFromPoints(path);
+    const bolt=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xeaffff,transparent:true,opacity:1}));scene.add(bolt);
+    const tube=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),20,.065,5,false),
+      new THREE.MeshBasicMaterial({color:0xdefcff,transparent:true,opacity:.95}),0,0,0,scene);
+    bolt.visible=false;tube.visible=false;
+    stormClouds.push({x,z,top,rad,group,discMat,edgeMat,bolt,tube,period,offset,phase:'safe'});
+  }
+  storm(-2.65,-96.0,5.0,.25);storm(2.6,-103.9,5.4,2.05);
+  const labels=[];
+  function label(text,x,y,z,color){
+    const l=makeLabel(text,scene,x,y,z,color);l.scale.set(5.1,1.2,1);labels.push(l);return l;
+  }
+  label('SKY KINGDOM',0,17.4,1,'#fff4c3');
+  label('CROSSWIND BRIDGE',0,17.5,-35.5,'#d3f8ff');
+  label('SKY CASTLE CHECKPOINT',0,17.8,-55,'#8fffc9');
+  label('MOVING CLOUDS',0,18.0,-62,'#eafaff');
+  label('WATCH FOR LIGHTNING',0,19.3,-93.4,'#fff0be');
+  label('ROYAL SKY CASTLE',0,21.4,-114.8,'#fff1bf');
+  // Instanced static rocks, grass trim, clouds and castle blocks keep the
+  // environment inexpensive for phone GPUs. Never batch movable platforms,
+  // flags, waterfall droplets, lightning or the checkpoint/portal.
+  scene.updateMatrixWorld(true);
+  const batchMap=new Map();
+  const animated=new Set();
+  for(const q of banners)animated.add(q.cloth);
+  for(const q of waterfalls){animated.add(q.w);for(const p of q.droplets)animated.add(p);}
+  function addStatic(o){
+    if(!o.isMesh||animated.has(o)||!sharedGeo.has(o.geometry)||Array.isArray(o.material))return;
+    const key=o.geometry.uuid+':'+o.material.uuid;
+    if(!batchMap.has(key))batchMap.set(key,[]);
+    batchMap.get(key).push(o);
+  }
+  for(const g of staticRoots)g.traverse(addStatic);
+  for(const objects of batchMap.values()){
+    if(objects.length<4)continue;
+    const first=objects[0],batch=new THREE.InstancedMesh(first.geometry,first.material,objects.length);
+    objects.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,platforms,bridge,stormClouds,waterfalls,banners,windLines,windSeeds,windMaterial,sealMat,portal,labels,
+    checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0,wind:0};
+}
+function skyPlatformPose(q,time,reset=false){
+  const x=q.type==='drift'?q.baseX+q.amp*Math.sin(time*Math.PI*2/q.period+q.phase):q.baseX;
+  const top=q.type==='lift'?q.baseTop+q.amp*Math.sin(time*Math.PI*2/q.period+q.phase):q.baseTop;
+  q.dx=reset?0:x-q.x;q.dy=reset?0:top-q.top;q.x=x;q.top=top;q.group.position.x=x;q.group.position.y=top;
+}
+function skyStormPose(q,time){
+  const age=((time+q.offset)%q.period+q.period)%q.period;
+  const start=q.period-1.86;
+  q.phase=age<start?'safe':age<start+.72?'warning':'strike';
+  q.discMat.color.setHex(q.phase==='safe'?0x9edcf2:q.phase==='warning'?0xffc34f:0x60e1ff);
+  q.edgeMat.color.setHex(q.phase==='safe'?0xaddff1:q.phase==='warning'?0xffe08b:0xeaffff);
+  q.discMat.opacity=q.phase==='safe'?.07:q.phase==='warning'?.22+.07*Math.sin(age*25):.40;
+  q.edgeMat.opacity=q.phase==='safe'?.36:.94;
+  q.bolt.visible=q.tube.visible=q.phase==='strike';
+}
+function skyWindAt(time){
+  // A sustained lateral gale, with a clear alternating direction and a
+  // short reduction between gusts. Strong enough to require steering.
+  const a=time*.93;
+  return 5.25*Math.tanh(2.2*Math.sin(a));
+}
+function skyInside(q,x,z){return Math.abs(x-q.x)<=q.w/2+.13&&Math.abs(z-q.z)<=q.d/2+.13;}
+function skyCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.8,11.5));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8));
+  camera.lookAt(player.position.x,player.position.y+.35,player.position.z-3.65);
+}
+function skyRespawn(reason=''){
+  const c=sky,q=c.platforms[c.checkpoint];
+  resetMotion();c.courseTime=0;c.wind=0;
+  c.platforms.forEach(p=>skyPlatformPose(p,0,true));c.stormClouds.forEach(p=>skyStormPose(p,0));
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=1.0;c.passed=q.i;
+  c.sealMat.color.setHex(c.checkpoint?0xa3ffdc:0x3df4b0);
+  $('score').textContent='Sky islands: '+c.passed+' / 12';
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Sky Castle':'Checkpoint: Cloud Gate';
+  $('pressStatus').style.display='none';skyCamera(0,true);
+  if(reason){sound(180,86,.30,'triangle');announce(reason+' Back to your checkpoint!',2100);}
+}
+function enterSky(){
+  if(!sky)sky=createSky();
+  world='sky';playing=true;sky.checkpoint=0;
+  sky.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Sky Kingdom';setTouchMode('jump');
+  skyRespawn();sound(330,840,.4,'triangle');announce('SKY KINGDOM! Jump between islands and steer against the wind.',4300);
+}
+function updateSky(dt,t){
+  const c=sky,p=player.position;animatePortal(c.portal,t);
+  for(const q of c.waterfalls){
+    q.w.material.opacity=.47+.09*Math.sin(t*5);
+    q.droplets.forEach((d,i)=>d.position.y=-((i/5+t*.65)%1)*q.s);
+  }
+  for(const q of c.banners){q.cloth.rotation.y=Math.sin(t*3+q.phase)*.22*q.side;}
+  for(const label of c.labels)label.material.opacity=clamp((p.distanceTo(label.position)-2.4)/4,.05,1);
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.platforms.forEach(q=>skyPlatformPose(q,c.courseTime));c.stormClouds.forEach(q=>skyStormPose(q,c.courseTime));
+  c.wind=skyWindAt(c.courseTime);
+  const windPos=c.windLines.geometry.attributes.position;
+  const ws=c.wind>=0?1:-1;
+  c.windSeeds.forEach(([f,z,y,s],i)=>{
+    const age=(f+c.courseTime*s*.47)%1,x=ws*(-7+age*14);
+    windPos.setXYZ(i*2,x,y,z);windPos.setXYZ(i*2+1,x-ws*(.65+Math.abs(c.wind)*.24),y,z+.045);
+  });
+  windPos.needsUpdate=true;c.windMaterial.opacity=.22+Math.abs(c.wind)*.09;
+  const inWind=p.z< -34.2&&p.z> -50.7&&p.y>12&&p.y<19.6;
+  $('pressStatus').style.display=inWind?'block':'none';
+  if(inWind)$('pressStatus').textContent=Math.abs(c.wind)<.8?'Wind: calm':c.wind>0?'Wind → Steer left!':'Wind ← Steer right!';
+  // Carry the player with the visible cloud platform before applying movement.
+  if(c.grounded>=0){
+    const under=c.platforms[c.grounded];p.x+=under.dx;p.y+=under.dy;
+  }
+  const direction=movementInput(),moving=direction.lengthSq()>0;
+  c.velocity.lerp(direction.multiplyScalar(7.65),1-Math.exp(-dt*17));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=10.8;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,510,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25;
+  p.addScaledVector(c.velocity,dt);
+  if(inWind)p.x+=c.wind*dt;
+  c.verticalVelocity-=15.7*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    const newFeet=p.y-1.25;
+    let land=null;
+    for(const q of c.platforms){
+      const prevTop=q.top-q.dy;
+      if(oldFeet>=Math.min(prevTop,q.top)-.12&&newFeet<=q.top&&skyInside(q,p.x,p.z)){
+        if(!land||q.top>land.top)land=q;
+      }
+    }
+    if(land){
+      p.y=land.top+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.13;
+      if(land.i>c.passed){c.passed=land.i;$('score').textContent='Sky islands: '+c.passed+' / 12';}
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.sealMat.color.setHex(0xa3ffdc);
+        $('checkpoint').textContent='Checkpoint: Sky Castle';announce('SKY CASTLE CHECKPOINT SAVED!',2200);sound(440,1120,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=10.8;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,510,.16,'triangle');}
+    }
+  }
+  if(c.invulnerable<=0){
+    for(const q of c.stormClouds){
+      if(q.phase==='strike'&&Math.hypot(p.x-q.x,p.z-q.z)<q.rad+.17&&p.y-1.25<q.top+6.8&&p.y+1.4>q.top){
+        skyRespawn('Lightning struck!');return;
+      }
+    }
+  }
+  if(p.y<8||Math.abs(p.x)>24||p.z>17||p.z<-128){skyRespawn('You fell through the clouds!');return;}
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.15:(moving?-.12:0),1-Math.exp(-dt*14));
+  body.rotation.z=lerp(body.rotation.z,inWind?-c.wind*.025:0,1-Math.exp(-dt*7));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.62:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=airborne?l.side*.27:l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===12&&p.distanceTo(c.portal.group.position)<2.42){
+    playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
+    announce('SKY KINGDOM COMPLETE!',2400);sound(390,1300,.40,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Nine Worlds Complete!';
-      $('instructions').textContent='You escaped Pharaoh’s Tomb! 9 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Sky Kingdom';
+      $('menuTitle').textContent='Halfway There!';
+      $('instructions').textContent='You reached the Royal Sky Castle! 10 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Tornado Alley';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  tombCamera(dt);
+  skyCamera(dt);
 }
 
 
@@ -6385,6 +6811,8 @@ function animate(){
     updateFactory(dt,t);
   }else if(world==='tomb'){
     updateTomb(dt,t);
+  }else if(world==='sky'){
+    updateSky(dt,t);
   }
 
   renderer.render(
@@ -6397,7 +6825,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:tomb.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:sky.scene,
     camera
   );
 }
