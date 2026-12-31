@@ -104,7 +104,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.8.2</div>
+  <div id="version">Version 1.8.3</div>
 </div>
 
 <div id="message"></div>
@@ -141,7 +141,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.8.2</small>
+  <small>Version 1.8.3</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -6114,28 +6114,34 @@ function createTomb(){
   for(const side of [-1,1]){guardian(side*7.85,2);guardian(side*7.85,-106);}
   // Playable walkways: collision tops exactly match the rendered slabs.
   const platforms=[];
-  function slab(x,z,w,d,top=1.15,checkpoint=false){
+  function slab(x,z,w,d,top=1.15,checkpoint=false,sinking=false){
     const i=platforms.length;
-    block(scene,darkStone,x,top-.65,z,w,1.28,d);
-    block(scene,stone,x,top-.085,z,w,.17,d);
+    // Moving stones have their own transform group, deliberately excluded
+    // from the static stonework instancing pass below. Surface, body and all
+    // trim travel together so the visible slab always matches collision.
+    const group=sinking?groupAt(scene,0,0,0):null;
+    const parent=group||scene;
+    block(parent,darkStone,x,top-.65,z,w,1.28,d);
+    const surface=block(parent,stone,x,top-.085,z,w,.17,d);
     // Visible trim and individual worn floor-tile seams; nothing protrudes into collision.
     for(const side of [-1,1]){
-      block(scene,goldDark,x+side*(w/2-.15),top+.009,z,.18,.018,d-.08);
-      block(scene,warmStone,x,top+.012,z+side*(d/2-.14),w-.10,.024,.20);
+      block(parent,goldDark,x+side*(w/2-.15),top+.009,z,.18,.018,d-.08);
+      block(parent,warmStone,x,top+.012,z+side*(d/2-.14),w-.10,.024,.20);
     }
     const rows=Math.max(1,Math.round(d/2.6)),cols=Math.max(1,Math.round(w/2.4));
-    for(let a=1;a<rows;a++)block(scene,darkStone,x,top+.004,z-d/2+a*d/rows,w-.4,.009,.033);
-    for(let a=1;a<cols;a++)block(scene,darkStone,x-w/2+a*w/cols,top+.004,z,.033,.009,d-.4);
-    const q={i,x,z,w,d,top,checkpoint};platforms.push(q);return q;
+    for(let a=1;a<rows;a++)block(parent,darkStone,x,top+.004,z-d/2+a*d/rows,w-.4,.009,.033);
+    for(let a=1;a<cols;a++)block(parent,darkStone,x-w/2+a*w/cols,top+.004,z,.033,.009,d-.4);
+    const q={i,x,z,w,d,top,baseTop:top,checkpoint,sinking,group,surface,deltaY:0};
+    platforms.push(q);return q;
   }
   slab(0,4,13,14);                         // 0 entrance
   slab(0,-14,13,22);                        // 1 retracting spike hall
   slab(0,-34,14,18);                        // 2 rolling boulders
   slab(0,-47,15,8,1.15,true);               // 3 checkpoint
-  slab(-3.75,-54.6,5.0,4.2);               // 4-7 staggered stepping stones
-  slab( 3.00,-60.2,5.0,4.5);
-  slab(-2.85,-65.9,5.0,4.4);
-  slab( 3.35,-71.6,5.0,4.6);
+  slab(-3.75,-54.6,5.0,4.2,1.15,false,true); // 4-7 sinking stepping stones
+  slab( 3.00,-60.2,5.0,4.5,1.15,false,true);
+  slab(-2.85,-65.9,5.0,4.4,1.15,false,true);
+  slab( 3.35,-71.6,5.0,4.6,1.15,false,true);
   slab(0,-79,14,9.0);                       // 8 safe landing
   slab(0,-92,13,17);                        // 9 final spike hall
   slab(0,-108.5,15,16);                     // 10 treasury
@@ -6239,7 +6245,7 @@ function createTomb(){
   label('WATCH THE SPIKES',0,4.9,-5,'#ffe3a1');
   label('ROLLING STONES',0,4.95,-25.7,'#ffe3a1');
   label('MIDWAY CHECKPOINT',0,4.4,-46,'#8fffc9');
-  label('QUICKSAND CROSSING',0,4.8,-52.7,'#ffe3a1');
+  label('SINKING STONES',0,4.8,-52.7,'#ffe3a1');
   label('THE FINAL TRAPS',0,4.65,-82,'#ffe3a1');
   label('TREASURE CHAMBER',0,5.35,-106,'#ffe3a1');
   // Drifting dust visible in the sunlight without crowding the view.
@@ -6249,7 +6255,7 @@ function createTomb(){
   const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xffdfa8,size:.075,transparent:true,opacity:.45,depthWrite:false}));
   scene.add(dust);
   // Batch repeated static stonework to reduce draw calls on mobile. Moving
-  // traps, boulders, torches, checkpoint, portal and dust are deliberately
+  // traps, sinking stones, boulders, torches, checkpoint, portal and dust are deliberately
   // excluded from batching, so their behavior and animation stay independent.
   scene.updateMatrixWorld(true);
   const batchGroups=new Map(),sharedGeometry=new Set([cubeGeo,sphereGeo,cylGeo,coneGeo]);
@@ -6290,6 +6296,33 @@ function tombBoulderPose(q,time,reset=false){
   if(reset)q.group.rotation.z=-x/q.rad;else q.group.rotation.z-=(x-q.lastX)/q.rad;
   q.lastX=x;q.group.position.x=x;
 }
+// The quicksand surface is at y=-.07. Give the player about 2.4 seconds
+// to get off a fully raised stone, then let the unweighted slab float back up.
+const TOMB_STONE_SINK_RATE=.53;
+const TOMB_STONE_RISE_RATE=1.05;
+const TOMB_STONE_SUBMERGED=-.10;
+function tombResetStones(c){
+  for(const q of c.platforms){
+    if(!q.sinking)continue;
+    q.top=q.baseTop;q.deltaY=0;q.group.position.y=0;
+  }
+}
+function tombSinkStep(c,dt){
+  const occupied=c.grounded>=0?c.platforms[c.grounded]:null;
+  for(const q of c.platforms){
+    if(!q.sinking)continue;
+    const oldTop=q.top;
+    if(q===occupied)q.top=Math.max(TOMB_STONE_SUBMERGED,q.top-TOMB_STONE_SINK_RATE*dt);
+    else q.top=Math.min(q.baseTop,q.top+TOMB_STONE_RISE_RATE*dt);
+    q.deltaY=q.top-oldTop;
+    q.group.position.y=q.top-q.baseTop;
+    if(q===occupied)player.position.y+=q.deltaY;
+  }
+  if(occupied?.sinking&&occupied.top<=TOMB_STONE_SUBMERGED+1e-6){
+    tombRespawn('The stone sank into the quicksand!');return false;
+  }
+  return true;
+}
 function tombInside(q,x,z){return Math.abs(x-q.x)<=q.w/2+.12&&Math.abs(z-q.z)<=q.d/2+.12;}
 function tombCamera(dt,snap=false){
   const target=player.position.clone().add(V(0,5.5,11.2));
@@ -6299,6 +6332,8 @@ function tombCamera(dt,snap=false){
 function tombRespawn(reason=''){
   const c=tomb,q=c.platforms[c.checkpoint];
   resetMotion();
+  tombResetStones(c);
+  $('pressStatus').style.display='none';
   player.position.set(q.x,q.top+1.25,q.z);
   c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.12;c.jumpBuffer=0;
   c.invulnerable=1.0;c.passed=q.i;c.courseTime=0;
@@ -6318,7 +6353,7 @@ function enterTomb(){
   $('pressStatus').style.display='none';$('worldName').textContent='Pharaoh’s Tomb';
   setTouchMode('jump');
   tombRespawn();sound(250,690,.4,'triangle');
-  announce('PHARAOH’S TOMB! Time the traps and cross the quicksand.',3900);
+  announce('PHARAOH’S TOMB! Time the traps. Quicksand stones sink under your feet!',4200);
 }
 function updateTomb(dt,t){
   const c=tomb,p=player.position;animatePortal(c.exit,t);
@@ -6346,6 +6381,9 @@ function updateTomb(dt,t){
     c.verticalVelocity=10.7;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,490,.16,'triangle');
   }
   c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  // Weight is removed immediately when a jump starts. Carry a standing
+  // player down with their slab, and float unoccupied slabs back up.
+  if(!tombSinkStep(c,dt))return;
   const oldFeet=p.y-1.25;
   p.addScaledVector(c.velocity,dt);
   c.verticalVelocity-=17.4*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
@@ -6353,7 +6391,10 @@ function updateTomb(dt,t){
     const newFeet=p.y-1.25;
     let land=null;
     for(const q of c.platforms){
-      if(oldFeet>=q.top-.10&&newFeet<=q.top&&tombInside(q,p.x,p.z)){
+      // Previous and current surface heights cover both descending stones
+      // and a recovering slab rising underneath an airborne player.
+      const priorTop=q.top-q.deltaY;
+      if(oldFeet>=Math.min(priorTop,q.top)-.10&&newFeet<=q.top&&tombInside(q,p.x,p.z)){
         if(!land||q.top>land.top)land=q;
       }
     }
@@ -6386,6 +6427,12 @@ function updateTomb(dt,t){
   if(p.y-1.25<-.2||Math.abs(p.x)>13||p.z>13||p.z<-121){
     tombRespawn('You fell into the sand!');return;
   }
+  const groundedStone=c.grounded>=0?c.platforms[c.grounded]:null;
+  if(groundedStone?.sinking){
+    const left=Math.max(0,(groundedStone.top-TOMB_STONE_SUBMERGED)/TOMB_STONE_SINK_RATE);
+    $('pressStatus').style.display='block';
+    $('pressStatus').textContent='SINKING STONE! Jump • '+left.toFixed(1)+'s';
+  }else $('pressStatus').style.display='none';
   faceDirection(c.velocity,dt,12);
   const airborne=c.grounded<0;
   body.rotation.x=lerp(body.rotation.x,airborne?.12:(moving?-.12:0),1-Math.exp(-dt*14));body.rotation.z=0;
