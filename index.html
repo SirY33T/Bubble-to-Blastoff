@@ -108,7 +108,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.12.1</div>
+  <div id="version">Version 1.12.2</div>
 </div>
 
 <div id="message"></div>
@@ -145,7 +145,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.12.1</small>
+  <small>Version 1.12.2</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -9403,6 +9403,191 @@ function updateTiny(dt,t){
 
 
 // ========================================
+// UNIVERSAL LANDING SHADOW — VISUAL ONLY
+// ========================================
+// Project the character's center vertically, never toward a scene light.
+// Use the same moving collision surfaces as gameplay, not background props,
+// particles or hazards. One small, clipped decal is reused across worlds.
+const landingShadow=(()=>{
+  const size=96,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d'),im=ctx.createImageData(size,size);
+  const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const rr=Math.hypot((x+.5-size/2)/(size/2),(y+.5-size/2)/(size/2));
+    // A dark soft shadow with a subtle contrasting rim so it stays readable
+    // against dark basalt, wood, mist, bright snow and white clouds alike.
+    const core=.83*(1-smooth(.44,.95,rr));
+    const rim=.45*Math.exp(-Math.pow((rr-.755)/.036,2))*(1-smooth(.80,.94,rr));
+    const alpha=clamp(core+rim*(1-core),0,1);
+    const blend=alpha>.001?rim*(1-core)/alpha:0;
+    const k=(y*size+x)*4;
+    im.data[k]=lerp(9,227,blend);im.data[k+1]=lerp(14,240,blend);
+    im.data[k+2]=lerp(21,244,blend);im.data[k+3]=Math.round(255*alpha);
+  }
+  ctx.putImageData(im,0,0);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  map.minFilter=THREE.LinearFilter;map.magFilter=THREE.LinearFilter;map.generateMipmaps=false;
+  const geometry=new THREE.BufferGeometry(),maxVertices=192;
+  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(maxVertices*3),3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(maxVertices*2),2).setUsage(THREE.DynamicDrawUsage));
+  geometry.setDrawRange(0,0);
+  const material=new THREE.MeshBasicMaterial({color:0xffffff,map,transparent:true,opacity:1,
+    depthWrite:false,depthTest:true,side:THREE.DoubleSide,toneMapped:false,fog:true});
+  const decal=new THREE.Mesh(geometry,material);
+  decal.name='Skeleton vertical landing shadow';decal.visible=false;decal.frustumCulled=false;decal.renderOrder=12;
+  return decal;
+})();
+function landingSupportAt(key,x,z,feet){
+  // A descriptor carries the physical floor height plus the small visual
+  // offset needed for existing trim/paint on the rendered deck.
+  // All extents used to clip the decal are the visible top, without
+  // gameplay's forgiving extra landing margin.
+  const makeRect=(cx,cz,hw,hd,height,offset=.043,slopeX=0,slopeZ=0,id=null)=>({
+    cx,cz,hw,hd,shape:'rect',height,offset,slopeX,slopeZ,id
+  });
+  const makeDisc=(cx,cz,radius,height,offset=.05,id=null)=>({
+    cx,cz,radius,shape:'circle',height,offset,slopeX:0,slopeZ:0,id
+  });
+  const below=h=>Number.isFinite(h)&&h<=feet+.17;
+  if(key==='space'){
+    if(Math.abs(x)<=8.5&&z>=-99&&z<=9&&below(0))
+      return makeRect(0,-47,9,56,0,.108,0,0,'lunar runway');
+    return null;
+  }
+  if(key==='tornado'){
+    if(Math.abs(x)<=8.5&&z>=-138&&z<=14&&below(0))
+      return makeRect(0,-62,8.5,76,0,.063,0,0,'county road');
+    return null;
+  }
+  if(key==='frozen'&&frozen){
+    const q=frozenSurface(frozen,x,z),h=frozenHeight(z);
+    if(!q||!below(h))return null;
+    // Exact local slope of the ski trail. Keep the shadow on the intact
+    // strip and not over a broken thin-ice slab or an open crevasse.
+    const grade=(frozenHeight(z+.001)-frozenHeight(z-.001))/.002;
+    return makeRect(0,(q.a+q.b)/2,q.w/2,(q.a-q.b)/2,h,.061,0,grade,q);
+  }
+  let list=null;
+  if(key==='candy'&&candy)list=candy.platforms;
+  else if(key==='volcano'&&volcano)list=volcano.platforms;
+  else if(key==='haunted'&&haunted)list=haunted.platforms;
+  else if(key==='factory'&&factory)list=factory.platforms;
+  else if(key==='tomb'&&tomb)list=tomb.platforms;
+  else if(key==='sky'&&sky)list=sky.platforms;
+  else if(key==='pirate'&&pirate)list=pirate.platforms;
+  else if(key==='crystal'&&crystal)list=crystal.platforms;
+  else if(key==='tiny'&&tiny)list=tiny.platforms;
+  // Reef swimming and Dinosaur Flight are free vertical movement, not
+  // platform landing worlds. A speculative shadow there would be misleading.
+  if(!list)return null;
+  let best=null;
+  for(const q of list){
+    const h=key==='pirate'?pirateHeight(q,x):q.top;
+    if(!below(h)||(best&&h<best.height-.001))continue;
+    let inside=false,offset=.048,slopeX=0;
+    if(key==='candy'||key==='volcano'){
+      inside=insidePlatform(q,x,z);
+      if(key==='candy'&&(q.type==='chocolate'||q.type==='icecream'))offset=.125;
+    }else if(key==='haunted'){
+      inside=q.solid&&q.group.visible&&Math.abs(x-q.x)<=q.w/2&&Math.abs(z-q.z)<=q.d/2;
+      offset=.055;
+    }else if(key==='factory'){
+      inside=factoryInside(q,x,z);offset=q.type==='gear'?.112:.055;
+    }else if(key==='tomb'){
+      inside=tombInside(q,x,z)&&(!q.sinking||q.top>TOMB_STONE_SUBMERGED+.006);
+      offset=.047;
+    }else if(key==='sky'){
+      inside=skyInside(q,x,z);
+      // Wind arrows are flat decals, so bring the landing shadow slightly
+      // above them on the bridge but do not alter their visibility elsewhere.
+      offset=q.type==='bridge'?.086:.055;
+    }else if(key==='pirate'){
+      inside=pirateInside(q,x,z);slopeX=Math.tan(q.roll||0);offset=.057;
+    }else if(key==='crystal'){
+      inside=crystalInside(q,x,z);offset=.052;
+    }else if(key==='tiny'){
+      inside=tinyInside(q,x,z);offset=.062;
+    }
+    if(!inside)continue;
+    if(q.circle||key==='factory'&&q.type==='gear'){
+      best=makeDisc(q.x,q.z,q.circle?q.w/2:q.r,h,offset,q);
+    }else{
+      const hw=q.w/2*(key==='pirate'?Math.cos(q.roll||0):1);
+      best=makeRect(q.x,q.z,hw,q.d/2,h,offset,slopeX,0,q);
+    }
+  }
+  return best;
+}
+// Clip a small textured polygon against a single half plane. This clips
+// the visible shadow at the edge instead of drawing a hovering disc.
+function clipLandingPolygon(poly,a,b,c){
+  const out=[];if(!poly.length)return out;
+  let last=poly[poly.length-1],lastD=a*last[0]+b*last[1]-c;
+  for(const current of poly){
+    const d=a*current[0]+b*current[1]-c;
+    if((d<=0)!==(lastD<=0)){
+      const f=lastD/(lastD-d);
+      out.push([lerp(last[0],current[0],f),lerp(last[1],current[1],f)]);
+    }
+    if(d<=0)out.push(current);
+    last=current;lastD=d;
+  }
+  return out;
+}
+function landingShadowPolygon(s,x,z,r){
+  let poly=[[-r,-r],[r,-r],[r,r],[-r,r]];
+  const dx=s.cx-x,dz=s.cz-z;
+  if(s.shape==='rect'){
+    poly=clipLandingPolygon(poly,1,0,dx+s.hw);
+    poly=clipLandingPolygon(poly,-1,0,-dx+s.hw);
+    poly=clipLandingPolygon(poly,0,1,dz+s.hd);
+    poly=clipLandingPolygon(poly,0,-1,-dz+s.hd);
+  }else{
+    // A 32-sided clipping circle fits the exact approved round platform.
+    // Use inscribed edges, so the soft decal never sticks out over the rim.
+    const n=32,ri=s.radius*Math.cos(Math.PI/n);
+    for(let i=0;i<n&&poly.length;i++){
+      const a=i*Math.PI*2/n,bx=Math.cos(a),bz=Math.sin(a);
+      poly=clipLandingPolygon(poly,bx,bz,bx*dx+bz*dz+ri);
+    }
+  }
+  return poly;
+}
+function updateLandingShadow(){
+  landingShadow.visible=false;landingShadow.userData.support=null;
+  // This runs after the world's complete physics step, including any
+  // teleport, respawn, moving platform update or world transition.
+  if(!playing||!player.parent)return;
+  const p=player.position,feet=p.y-1.25,s=landingSupportAt(world,p.x,p.z,feet);
+  if(!s)return;
+  const distance=Math.max(0,feet-s.height);
+  // Slightly broaden the feathered shadow during higher jumps; the center
+  // never changes horizontal position, including in windy worlds.
+  const radius=.90+.14*clamp(distance/5,0,1);
+  let poly=landingShadowPolygon(s,p.x,p.z,radius);
+  if(poly.length<3)return;
+  if(landingShadow.parent!==player.parent)player.parent.add(landingShadow);
+  landingShadow.position.set(p.x,s.height+s.offset,p.z);
+  const pos=landingShadow.geometry.attributes.position,uv=landingShadow.geometry.attributes.uv;
+  let count=0;
+  function vertex(v){
+    const dx=v[0],dz=v[1];
+    // Ski terrain is piecewise sloped (and the pirate ship can roll); align
+    // each vertex to the actual height field rather than floating flat.
+    const dy=world==='frozen'?frozenHeight(p.z+dz)-s.height:s.slopeX*dx+s.slopeZ*dz;
+    pos.setXYZ(count,dx,dy,dz);
+    uv.setXY(count,.5+dx/(2*radius),.5+dz/(2*radius));count++;
+  }
+  for(let i=1;i<poly.length-1;i++){vertex(poly[0]);vertex(poly[i]);vertex(poly[i+1]);}
+  pos.needsUpdate=true;uv.needsUpdate=true;landingShadow.geometry.setDrawRange(0,count);
+  landingShadow.material.opacity=lerp(.94,.84,clamp(distance/7,0,1));
+  // Expose the selected support only for local validation; no gameplay
+  // systems read or mutate the landing marker.
+  landingShadow.userData.support=s;landingShadow.visible=true;
+}
+
+
+// ========================================
 // TEMPORARY DEVELOPER WORLD SELECTOR
 // ========================================
 // To hide/disable the testing feature for the public build, set this one
@@ -9546,6 +9731,8 @@ function animate(){
   }else if(world==='tiny'){
     updateTiny(dt,t);
   }
+
+  updateLandingShadow();
 
   renderer.render(
     world==='reef'?
