@@ -108,7 +108,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.13.0</div>
+  <div id="version">Version 1.13.1</div>
 </div>
 
 <div id="message"></div>
@@ -145,7 +145,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.13.0</small>
+  <small>Version 1.13.1</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -9403,6 +9403,234 @@ function updateTiny(dt,t){
 // WORLD 15: CARNIVAL CHAOS
 // ========================================
 let carnival=null;
+// Decorative carnival visitors. Everything here is visual: none of the
+// crowd, game props or ride passengers is included in course collisions.
+function createCarnivalCrowd(scene,booths,rides){
+  const people=[],games=[];
+  let seed=811029;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const pick=a=>a[Math.floor(rand()*a.length)];
+  const skin=[0xf0c5a0,0xd7a477,0xb97950,0x88563e,0x694631,0xe9b8a0];
+  const hair=[0x332722,0x765640,0x3b2b27,0xad773d,0x292834,0x715445,0xd4b277];
+  const shirts=[0xde4f73,0x38b0b2,0xf4ba4e,0x7f70bf,0x679bc9,0xf2e4c2,0x69a46a,0xda744e,0x4b6596];
+  const pants=[0x3d4a66,0x536f88,0x51433f,0x334b47,0x796b5b,0x644f83];
+  function person(type,parent=null,x=0,y=0,z=0,yaw=0,opts={}){
+    const n=people.length;
+    const p={type,parent,x,y,z,yaw,skin:pick(skin),hair:pick(hair),shirt:pick(shirts),pants:pick(pants),shoe:pick([0x322c39,0xf6efe8,0x6b4742]),hat:rand()<.22,cap:pick(shirts),scale:.91+rand()*.16,phase:rand()*Math.PI*2,...opts};
+    p.index=n;people.push(p);return p;
+  }
+  // Two continuous, rounded walking loops on public paths on either side
+  // of the raised obstacle course. No teleports at the ends of the paths.
+  const perSide=mobile?16:22,routeLength=2*137+2*Math.PI*.96;
+  for(const side of [-1,1])for(let i=0;i<perSide;i++){
+    const child=i%5===2,scale=child?.69+rand()*.10:.91+rand()*.15;
+    person('walk',null,0,.055,0,0,{side,scale,distance:routeLength*(i+.16*rand())/perSide,speed:1.12+rand()*.12,phase:rand()*6.28});
+  }
+  const mat=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.69,...opts});
+  const canGeo=new THREE.CylinderGeometry(.18,.18,.36,12),pegGeo=new THREE.CylinderGeometry(.09,.11,.40,12),ringGeo=new THREE.TorusGeometry(.23,.055,8,20),tossGeo=new THREE.SphereGeometry(.13,12,8);
+  const canM=[mat(0x2778b1),mat(0xe65366),mat(0xf2c35c)],poleM=mat(0xf6d685,{metalness:.3}),gameBase=mat(0x416887),ringM=mat(0xffe14d,{emissive:0x886021,emissiveIntensity:.32}),ballM=mat(0xffc24e,{roughness:.44});
+  for(const [i,g] of booths.entries()){
+    const kind=i%2===0?'cans':'rings',offset=i*.81;
+    const thrower=person('throw',g,-.15,.085,4.42,0,{scale:.99+rand()*.05,offset});
+    person('watch',g,1.55,.085,4.36,-.38,{scale:i%3===0?.77:.94,offset:offset+.13});
+    // A visible playing surface in front of the original prize display.
+    const base=mesh(new THREE.BoxGeometry(1.56,.075,.42),gameBase,0,2.31,2.76,g);
+    const targets=[];
+    if(kind==='cans'){
+      for(const [j,x,y] of [[0,-.23,2.53],[1,.23,2.53],[2,0,2.89]]){
+        const obj=mesh(canGeo,canM[j],x,y,2.77,g);
+        targets.push({obj,x,y,z:2.77,phase:j});
+      }
+    }else{
+      for(let j=0;j<3;j++){
+        const x=-.48+j*.48,obj=mesh(pegGeo,poleM,x,2.55,2.75,g);
+        targets.push({obj,x,y:2.55,z:2.75,phase:j});
+      }
+    }
+    const projectile=mesh(kind==='cans'?tossGeo:ringGeo,kind==='cans'?ballM:ringM,0,2.15,3.7,g);
+    games.push({kind,parent:g,thrower,targets,projectile,offset});
+  }
+  // The Ferris-wheel gondolas have actual seated visitors. Their parent
+  // objects counter-rotate against the wheel, so riders remain upright.
+  const seatMaterial=mat(0x677386);
+  for(const ride of rides){
+    if(ride.type==='wheel'){
+      for(let i=0;i<ride.gondolas.length;i++){
+        const car=ride.gondolas[i];
+        if(i%5===4)continue;
+        mesh(new THREE.BoxGeometry(2.13,.16,.67),seatMaterial,0,-.10,-.18,car);
+        // Leave some seats empty rather than duplicating identical crowds.
+        person('seat',car,-.49,-.39,-.16,Math.PI,{scale:.77,ride:'wheel'});
+        if(i%3!==1)person('seat',car,.49,-.39,-.16,Math.PI,{scale:.71,ride:'wheel'});
+      }
+    }else if(ride.type==='carousel'){
+      for(const [i,horse] of ride.horses.entries()){
+        if(i%4===3)continue;
+        person('horse',horse,0,1.81,.10,0,{scale:.71+(i%3)*.055,ride:'carousel'});
+      }
+    }else if(ride.type==='coaster'){
+      person('seat',ride.group,0,.61,-.20,Math.PI,{scale:.73,ride:'coaster'});
+    }
+  }
+  // Three reusable geometries and per-instance colors support all visitors
+  // with only three animated draw calls. Models include shoes, separate
+  // elbows and knees, hair, faces, short sleeves, and occasional caps.
+  const shapes={
+    sphere:{geo:new THREE.SphereGeometry(1,10,8),mult:10},
+    box:{geo:new THREE.BoxGeometry(1,1,1),mult:9},
+    limb:{geo:new THREE.CylinderGeometry(1,1,1,8),mult:12}
+  };
+  const material=mat(0xffffff);
+  for(const [key,b] of Object.entries(shapes)){
+    b.mesh=new THREE.InstancedMesh(b.geo,material,people.length*b.mult);b.mesh.name='Carnival visitors: '+key;
+    b.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    b.mesh.frustumCulled=false;b.mesh.count=0;scene.add(b.mesh);b.n=0;
+  }
+  const model=new THREE.Object3D(),local=new THREE.Object3D(),worldMatrix=new THREE.Matrix4(),partMatrix=new THREE.Matrix4(),down=V(0,1,0),delta=V(),color=new THREE.Color(),workQ=new THREE.Quaternion();
+  const info={scene,people,games,shapes,lastTime:-Infinity,updates:0,walkers:people.filter(p=>p.type==='walk').length,players:games.length,passengers:people.filter(p=>p.ride).length};
+  const pathLength=137,rad=.96,halfTurn=Math.PI*rad;
+  function walkingPose(p,t){
+    let d=(p.distance+t*p.speed)%routeLength;if(d<0)d+=routeLength;
+    let x,z,dx,dz;
+    if(d<pathLength){x=11.12+rad;z=17-d;dx=0;dz=-1;}
+    else if((d-=pathLength)<halfTurn){const a=d/rad;x=11.12+rad*Math.cos(a);z=-120-rad*Math.sin(a);dx=-Math.sin(a);dz=-Math.cos(a);}
+    else if((d-=halfTurn)<pathLength){x=11.12-rad;z=-120+d;dx=0;dz=1;}
+    else{const a=(d-pathLength)/rad;x=11.12-rad*Math.cos(a);z=17+rad*Math.sin(a);dx=Math.sin(a);dz=Math.cos(a);}
+    p.x=p.side*x;p.z=z;p.yaw=Math.atan2(-p.side*dx,-dz);
+  }
+  function emit(type,hex,x,y,z,sx,sy,sz,rot=null){
+    const b=shapes[type],i=b.n++;
+    local.position.set(x,y,z);local.scale.set(sx,sy,sz);
+    if(rot)local.quaternion.copy(rot);else local.quaternion.identity();
+    local.updateMatrix();partMatrix.multiplyMatrices(worldMatrix,local.matrix);
+    b.mesh.setMatrixAt(i,partMatrix);
+    color.setHex(hex);b.mesh.setColorAt(i,color);
+  }
+  const oval=(c,x,y,z,sx,sy,sz)=>emit('sphere',c,x,y,z,sx,sy,sz);
+  const box=(c,x,y,z,w,h,d)=>emit('box',c,x,y,z,w,h,d);
+  function segment(c,ax,ay,az,bx,by,bz,r){
+    delta.set(bx-ax,by-ay,bz-az);const len=delta.length();
+    workQ.setFromUnitVectors(down,delta.normalize());
+    emit('limb',c,(ax+bx)/2,(ay+by)/2,(az+bz)/2,r,Math.max(.02,len),r,workQ);
+  }
+  function figure(p,t){
+    const walk=p.type==='walk',seat=p.type==='seat'||p.type==='horse',horse=p.type==='horse';
+    if(walk)walkingPose(p,t);
+    if(p.ride){p.instanceRanges={};for(const [k,b] of Object.entries(shapes))p.instanceRanges[k]=[b.n,0];}
+    const stride=walk?t*p.speed*4.8+p.phase:p.phase;
+    const bob=walk?.045*Math.cos(stride*2):0;
+    model.position.set(p.x,p.y+bob,p.z);model.rotation.set(0,p.yaw,0);model.scale.setScalar(p.scale);model.updateMatrix();
+    if(p.parent){p.parent.updateWorldMatrix(true,false);worldMatrix.multiplyMatrices(p.parent.matrixWorld,model.matrix);}
+    else worldMatrix.copy(model.matrix);
+    p.worldX=worldMatrix.elements[12];p.worldY=worldMatrix.elements[13];p.worldZ=worldMatrix.elements[14];
+    const hip=seat?.56:1.00,shoulder=hip+.70,headY=shoulder+.40;
+    // Slightly rounded shoulders and flat fabric across the hips.
+    oval(p.shirt,0,hip+.40,0,.35,.46,.22);
+    box(p.pants,0,hip+.035,.012,.51,.24,.35);
+    segment(p.skin,0,shoulder+.02,0,0,shoulder+.14,0,.11);
+    oval(p.skin,0,headY,0,.245,.287,.23);
+    oval(p.hair,0,headY+.15,.035,.251,.17,.232);
+    // Faces are deliberately simple at the scale of a background visitor.
+    oval(0x352d39,-.083,headY+.035,-.209,.025,.033,.022);
+    oval(0x352d39,.083,headY+.035,-.209,.025,.033,.022);
+    oval(p.skin,0,headY-.021,-.228,.048,.054,.045);
+    if(p.hat){oval(p.cap,0,headY+.235,.00,.267,.11,.25);box(p.cap,0,headY+.195,-.22,.35,.045,.29);}
+    const age=((t+(p.offset||0))%4.6+4.6)%4.6;
+    for(const s of [-1,1]){
+      let kx=s*.15,ky=.51,kz=0,fx=s*.16,fy=.11,fz=0;
+      if(seat){kx=s*(horse?.35:.18);ky=horse?.28:.47;kz=horse?-.10:-.39;fx=s*(horse?.40:.19);fy=.10;fz=horse?.06:-.48;}
+      else if(walk){
+        const w=Math.sin(stride+(s===1?Math.PI:0));
+        kz=w*.22;fz=w*.38;fy=.11+Math.max(0,-Math.cos(stride+(s===1?Math.PI:0)))*.12;ky=.52+(fy-.11)*.48;
+      }
+      segment(p.pants,s*.145,hip,0,kx,ky,kz,.117);
+      segment(p.pants,kx,ky,kz,fx,fy+.08,fz,.099);
+      box(p.shoe,fx,fy,fz-.075,.23,.16,.34);
+      let ex=s*.41,ey=shoulder-.39,ez=walk?-Math.sin(stride+(s===1?Math.PI:0))*.26:0;
+      let hx=s*.42,hy=shoulder-.70,hz=ez*1.65;
+      if(p.type==='seat'){
+        ex=s*.37;ey=shoulder-.25;ez=-.17;hx=s*.30;hy=shoulder-.33;hz=-.40;
+        if(p.ride==='coaster'){ey=shoulder+.22;ez=-.03;hy=shoulder+.63;hz=-.09;}
+      }else if(horse){
+        ex=s*.32;ey=shoulder-.23;ez=-.22;hx=s*.15;hy=shoulder-.12;hz=-.43;
+      }else if(p.type==='throw'&&s===1){
+        // Wind up, throw toward the target, then lower the throwing arm.
+        const swing=age<.68?age/.68:age<1.10?1-(age-.68)/.42:0,release=age>=.68&&age<1.45?Math.sin(clamp((age-.68)/.77,0,1)*Math.PI):0;
+        ex=.44;ey=shoulder-.22+swing*.35+release*.07;ez=.14+swing*.32-release*.43;
+        hx=.37;hy=shoulder-.48+swing*.74+release*.70;hz=.10+swing*.35-release*.83;
+      }else if((p.type==='watch'||p.type==='throw')&&age>2.0&&age<3.0){
+        ex=s*.37;ey=shoulder-.22;ez=-.17;hx=s*(.12+.08*Math.cos(age*17));hy=shoulder-.05;hz=-.42;
+      }
+      if(p.type==='throw'&&s===1){
+        if(!p.throwHand)p.throwHand=V();
+        p.throwHand.set(p.x+hx*p.scale,p.y+hy*p.scale,p.z+hz*p.scale);
+      }
+      const ax=s*.30,ay=shoulder-.02,az=0;
+      const mx=lerp(ax,ex,.55),my=lerp(ay,ey,.55),mz=lerp(az,ez,.55);
+      segment(p.shirt,ax,ay,az,mx,my,mz,.124);
+      segment(p.skin,mx,my,mz,ex,ey,ez,.092);
+      segment(p.skin,ex,ey,ez,hx,hy,hz,.077);
+      oval(p.skin,hx,hy,hz,.102,.12,.096);
+    }
+    if(p.ride){
+      for(const [k,b] of Object.entries(shapes))p.instanceRanges[k][1]=b.n;
+      if(!p.parentMatrix)p.parentMatrix=new THREE.Matrix4();p.parentMatrix.copy(p.parent.matrixWorld);
+    }
+  }
+  function gamePose(game,t){
+    const a=((t+game.offset)%4.6+4.6)%4.6;
+    const fly=clamp((a-1.10)/.66,0,1),hit=a>=1.76;
+    game.projectile.visible=a<1.76||game.kind==='rings'&&a<3.55;
+    const targetY=game.kind==='cans'?2.64:2.74;
+    const p=game.thrower,release=Math.sin((1.10-.68)/.77*Math.PI),
+      sx=p.x+.37*p.scale,sy=p.y+(1.70-.48+release*.70)*p.scale,sz=p.z+(.10-release*.83)*p.scale;
+    if(a<1.10&&p.throwHand)game.projectile.position.copy(p.throwHand);
+    else game.projectile.position.set(lerp(sx,0,fly),lerp(sy,targetY,fly)+.58*Math.sin(fly*Math.PI),lerp(sz,2.75,fly));
+    if(game.kind==='rings')game.projectile.rotation.set(lerp(.15,-Math.PI/2,fly),a*4,0);
+    for(const q of game.targets){
+      if(game.kind==='cans'){
+        const fall=hit&&a<3.62?clamp((a-1.76)*2.4,0,1):0;
+        q.obj.position.set(q.x+(q.phase===0?-.28:q.phase===1?.29:.08)*fall,q.y-(q.phase===2?.40:.14)*fall,q.z-.10*fall);
+        q.obj.rotation.set(-fall*.75,0,(q.phase===1?-1:1)*fall*1.25);
+      }
+    }
+    game.age=a;
+  }
+  function update(t,force=false){
+    // Cap detailed walking poses for phone GPUs, but transport passenger
+    // instance matrices with the ride transform on every frame so bodies
+    // always stay exactly in their assigned seats.
+    const delay=mobile?1/20:1/30;
+    if(!force&&t>=info.lastTime&&t-info.lastTime<delay){
+      const inverse=new THREE.Matrix4(),change=new THREE.Matrix4(),instance=new THREE.Matrix4();
+      for(const p of people){
+        if(!p.ride||!p.instanceRanges)continue;
+        p.parent.updateWorldMatrix(true,false);
+        inverse.copy(p.parentMatrix).invert();change.multiplyMatrices(p.parent.matrixWorld,inverse);
+        for(const [key,range] of Object.entries(p.instanceRanges)){
+          const b=shapes[key];
+          for(let i=range[0];i<range[1];i++){
+            b.mesh.getMatrixAt(i,instance);instance.premultiply(change);b.mesh.setMatrixAt(i,instance);
+          }
+          b.mesh.instanceMatrix.needsUpdate=true;
+        }
+        p.parentMatrix.copy(p.parent.matrixWorld);
+        model.position.set(p.x,p.y,p.z);model.position.applyMatrix4(p.parentMatrix);
+        p.worldX=model.position.x;p.worldY=model.position.y;p.worldZ=model.position.z;
+      }
+      return;
+    }
+    info.lastTime=t;info.updates++;
+    for(const b of Object.values(shapes))b.n=0;
+    for(const p of people)figure(p,t);
+    for(const b of Object.values(shapes)){
+      b.mesh.count=b.n;b.mesh.instanceMatrix.needsUpdate=true;
+      if(b.mesh.instanceColor)b.mesh.instanceColor.needsUpdate=true;
+    }
+    for(const g of games)gamePose(g,t);
+  }
+  info.update=update;update(0,true);return info;
+}
+
 function createCarnival(){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x786a9b);
@@ -9412,7 +9640,7 @@ function createCarnival(){
   const fill=new THREE.DirectionalLight(0x9dcaff,.95);fill.position.set(35,15,-48);scene.add(fill);
   const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.67,...opts});
   const cube=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,24),ball=new THREE.SphereGeometry(1,16,12),cone=new THREE.ConeGeometry(1,1,24);
-  const shared=new Set([cube,cyl,ball,cone]),decor=groupAt(scene,0,0,0),platforms=[],swings=[],sweepers=[],rides=[];
+  const shared=new Set([cube,cyl,ball,cone]),decor=groupAt(scene,0,0,0),platforms=[],swings=[],sweepers=[],rides=[],booths=[];
   const red=M(0xd84055),cream=M(0xffe1b1),gold=M(0xf5b746,{metalness:.18}),teal=M(0x259aa9),navy=M(0x303c64),purple=M(0x8655b4),pink=M(0xe779a3),blue=M(0x4a80c8),green=M(0x6b9c75),steel=M(0x9dabb8,{metalness:.48,roughness:.43}),dark=M(0x2c273d),wood=M(0x956443);
   const bulbs=[0xffd66f,0xff7094,0x83fff0,0xa8c5ff].map(color=>M(color,{emissive:color,emissiveIntensity:.72,roughness:.3}));
   const colors=[red,teal,gold,purple,pink,blue];
@@ -9466,7 +9694,7 @@ function createCarnival(){
   }
   tent(-30,12,8.3,5.5,red);tent(29,-24,8.7,6.0,teal);tent(-28,-95,9.2,6.3,purple);tent(33,-119,8.6,5.5,red);
   function booth(x,z,main){
-    const g=groupAt(decor,x,0,z);g.rotation.y=x>0?-Math.PI/2:Math.PI/2;
+    const g=groupAt(decor,x,0,z);g.rotation.y=x>0?-Math.PI/2:Math.PI/2;booths.push(g);
     box(g,main,0,1.8,0,6.8,3.6,4.1);
     box(g,dark,0,3.05,2.08,5.30,1.78,.14);
     box(g,wood,0,2.13,2.40,6.65,.28,1.12);
@@ -9528,11 +9756,11 @@ function createCarnival(){
     rides.push({type:'coaster',group:car,points:railPoints,offset:j*.035,cx:35,cz:-72});
   }
   // Merry-go-round on the far side with a striped canopy, poles and horses.
-  const merry=groupAt(scene,-27,0,-70),turn=groupAt(merry,0,.6,0);
+  const merry=groupAt(scene,-27,0,-70),turn=groupAt(merry,0,.6,0),horses=[];
   disk(merry,navy,0,.28,0,7.2,.56);disk(turn,gold,0,.08,0,7.1,.36);
   disk(merry,cream,0,3.0,0,.65,5.5);stripedRoof(merry,7.2,5.5,3.1,red,cream);
   for(let i=0;i<8;i++){
-    const a=i*Math.PI/4,horse=groupAt(turn,Math.cos(a)*5,0,Math.sin(a)*5);horse.rotation.y=-a;
+    const a=i*Math.PI/4,horse=groupAt(turn,Math.cos(a)*5,0,Math.sin(a)*5);horse.rotation.y=-a;horses.push(horse);
     disk(horse,gold,0,2.4,0,.075,4.8);
     oval(horse,i%2?cream:blue,0,1.6,0,.55,.68,1.12);
     oval(horse,i%2?cream:blue,0,2.04,-.77,.40,.64,.44);oval(horse,i%2?cream:blue,0,2.58,-1.02,.36,.31,.50);
@@ -9540,7 +9768,7 @@ function createCarnival(){
     for(const s of [-1,1])for(const zz of [-.60,.60])link(horse,cream,V(s*.29,1.24,zz),V(s*.33,.32,zz+.26),.13);
     oval(merry,bulbs[i%4],Math.cos(a)*7.15,5.45,Math.sin(a)*7.15,.17,.17,.17);
   }
-  rides.push({type:'carousel',group:turn});
+  rides.push({type:'carousel',group:turn,horses});
   // Lamp posts, balloons and strings of warm bulbs, placed along both edges.
   for(const side of [-1,1])for(let i=0;i<13;i++){
     const z=19-i*12,x=side*14.2,g=groupAt(decor,x,0,z);
@@ -9681,7 +9909,8 @@ function createCarnival(){
   }
   for(const q of swings){batchLocal(q.root);batchLocal(q.pivot,true);}
   for(const q of sweepers)batchLocal(q.rotor,true);
-  return {scene,platforms,swings,sweepers,rides,portal,sealMat,decorCount,checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
+  const crowd=createCarnivalCrowd(scene,booths,rides);
+  return {scene,platforms,swings,sweepers,rides,crowd,portal,sealMat,decorCount,checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
 }
 function carnivalPoseAt(q,time){
   const f=time*Math.PI*2/(q.period||5)+ (q.phase||0);
@@ -9721,6 +9950,7 @@ function carnivalRides(c,time){
       ride.group.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
     }
   }
+  if(c.crowd)c.crowd.update(time);
 }
 function carnivalCamera(dt,snap=false){
   const target=player.position.clone().add(V(0,5.6,11.5));
