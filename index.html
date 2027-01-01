@@ -108,7 +108,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.11.1</div>
+  <div id="version">Version 1.12.0</div>
 </div>
 
 <div id="message"></div>
@@ -145,7 +145,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.11.1</small>
+  <small>Version 1.12.0</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -1867,6 +1867,7 @@ function clearKeys(){
   if(tornado)tornado.jumpBuffer=0;
   if(pirate)pirate.jumpBuffer=0;
   if(crystal)crystal.jumpBuffer=0;
+  if(tiny)tiny.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2207,6 +2208,9 @@ function queueJump(){
     }
     if(world==='crystal'&&crystal){
       crystal.jumpBuffer=.17;
+    }
+    if(world==='tiny'&&tiny){
+      tiny.jumpBuffer=.17;
     }
   }
 
@@ -8589,16 +8593,484 @@ function updateCrystal(dt,t){
     l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
   }
   if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
+    enterTiny();return;
+  }
+  crystalCamera(dt);
+}
+
+
+// ========================================
+// WORLD 14: TINY TROUBLE
+// ========================================
+let tiny=null;
+function createTiny(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0xb6d9d8);
+  scene.fog=new THREE.FogExp2(0xaacacb,.0067);
+  scene.add(new THREE.HemisphereLight(0xfff4dc,0x728a91,1.65));
+  const sunlight=new THREE.DirectionalLight(0xfff1cc,2.15);sunlight.position.set(-31,32,15);scene.add(sunlight);
+  const fill=new THREE.DirectionalLight(0xc9eaff,.62);fill.position.set(22,12,-35);scene.add(fill);
+  let seed=524219;
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.78,...opts});
+  const cubeGeo=new THREE.BoxGeometry(1,1,1),ballGeo=new THREE.SphereGeometry(1,16,12);
+  const cylGeo=new THREE.CylinderGeometry(1,1,1,18),coneGeo=new THREE.ConeGeometry(1,1,16);
+  const shared=new Set([cubeGeo,ballGeo,cylGeo,coneGeo]),staticRoots=[],platforms=[],cars=[],fans=[];
+  function box(parent,mat,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    const o=mesh(cubeGeo,mat,x,y,z,parent);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;
+  }
+  function ell(parent,mat,x,y,z,sx,sy,sz){
+    const o=mesh(ballGeo,mat,x,y,z,parent);o.scale.set(sx,sy,sz);return o;
+  }
+  function cylinder(parent,mat,x,y,z,rad,h,rx=0,ry=0,rz=0,geo=cylGeo){
+    const o=mesh(geo,mat,x,y,z,parent);o.scale.set(rad,h,rad);o.rotation.set(rx,ry,rz);return o;
+  }
+  function link(parent,mat,a,b,rad){
+    const d=b.clone().sub(a),o=cylinder(parent,mat,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,rad,d.length());
+    o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return o;
+  }
+  // Original seamless grain, paper and woven cloth, generated on the device.
+  function texture(kind){
+    const n=128,can=document.createElement('canvas');can.width=can.height=n;
+    const ctx=can.getContext('2d'),im=ctx.createImageData(n,n);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      let base,delta=(rnd()-.5)*15;
+      if(kind==='wood'){
+        base=[192,147,99];delta+=10*Math.sin(y*.35+Math.sin(x*.049)*1.9)+4*Math.sin(y*1.4+x*.026);
+        if(y%32<1)delta-=32;
+      }else if(kind==='paper'){
+        base=[242,228,195];delta+=y%4===0?-16:y%4===1?-5:1;delta+=4*Math.cos(x*.13);
+      }else{
+        base=[193,160,139];delta+=5*Math.sin(x*2.3)+5*Math.sin(y*2.3);
+      }
+      const i=(y*n+x)*4;for(let j=0;j<3;j++)im.data[i+j]=clamp(base[j]+delta,0,255);im.data[i+3]=255;
+    }
+    ctx.putImageData(im,0,0);
+    const t=new THREE.CanvasTexture(can);t.colorSpace=THREE.SRGBColorSpace;
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+  }
+  const woodTex=texture('wood'),pageTex=texture('paper'),clothTex=texture('cloth');
+  const wood=M(0xe6cba3,{map:woodTex}),darkWood=M(0x856048,{map:woodTex}),paleWood=M(0xf3deb3,{map:woodTex});
+  const pages=M(0xfff7da,{map:pageTex}),ink=M(0x343f50),ivory=M(0xf5f1dc);
+  const red=M(0xcb5b4c,{roughness:.53}),blue=M(0x42799f,{roughness:.55});
+  const teal=M(0x4a9c96,{roughness:.48}),ochre=M(0xe7bd54,{roughness:.47});
+  const navy=M(0x38536d),green=M(0x70965b),purple=M(0x8b71a9),pink=M(0xd78f94);
+  const rubber=M(0x33383e),silver=M(0xaeb9be,{metalness:.53,roughness:.38});
+  const brass=M(0xe4b951,{metalness:.38,roughness:.4}),glass=M(0x719fb9,{roughness:.28,metalness:.24});
+  const rugMat=M(0x95a6ad,{map:clothTex,roughness:1}),cream=M(0xece2cc);
+  const wall=M(0xbad6ce),trim=M(0xf1e5ca),carpet=M(0x9bbab5,{map:clothTex});
+  const brown=M(0xa36e45),black=M(0x262b36);
+  const backdrop=groupAt(scene,0,0,0);staticRoots.push(backdrop);
+  // A giant bedroom / craft room. The bridge of objects stands well above
+  // its wooden floor; there are no invisible collisions on background props.
+  box(backdrop,wood,0,-.25,-54,94,.50,176);
+  for(const s of [-1,1]){
+    box(backdrop,wall,s*45.5,17,-54,1.2,34,176);
+    box(backdrop,trim,s*44.75,.85,-54,.28,1.7,176);
+    box(backdrop,trim,s*44.70,2.03,-54,.32,.36,176);
+  }
+  box(backdrop,wall,0,17,-142,94,34,1.2);
+  box(backdrop,trim,0,.86,-141.2,94,1.72,.44);
+  box(backdrop,wall,0,17,34,94,34,1.2);
+  box(backdrop,cream,0,34.3,-54,95,.45,177);
+  // Window frames, broad blue glass panels, curtains, and room molding.
+  for(const z of [6,-49,-103]){
+    const g=groupAt(backdrop,-44.72,14.5,z);
+    box(g,paleWood,0,0,0,.6,15,18.5);
+    const skyGlass=M(0xa1dbf5,{emissive:0xace1f6,emissiveIntensity:.41,roughness:.38});
+    box(g,skyGlass,.36,0,0,.12,13.3,16.7);
+    for(const y of [-6.8,0,6.8])box(g,ivory,.54,y,0,.22,.40,17.1);
+    for(const zz of [-8.4,0,8.4])box(g,ivory,.55,0,zz,.24,13.6,.38);
+    box(g,ivory,.92,-7.4,0,2.5,.46,19);
+    for(const s of [-1,1])for(let i=0;i<5;i++)box(g,rugMat,.95,i%2?.18:0,s*(9.2+i*.49),.60,15.7-i*.23,.76,0,r(-.08,.08),r(-.05,.05));
+  }
+  const rug=box(backdrop,carpet,0,.028,-53,39,.055,110);
+  // Oversized cabinet and a bed off the playable route.
+  function cabinet(x,z,w,d,h){
+    const g=groupAt(backdrop,x,0,z);
+    box(g,paleWood,0,h/2,0,w,h,d);
+    box(g,wood,0,h+.27,0,w+.65,.54,d+.6);
+    for(let i=0;i<3;i++){
+      const y=h*(i+.5)/3;
+      box(g,cream,0,y,d/2+.035,w-.5,h/3-.14,.15);
+      link(g,silver,V(-w*.19,y,d/2+.36),V(w*.19,y,d/2+.36),.14);
+    }
+    return g;
+  }
+  cabinet(31,-10,20,14,13);cabinet(33,-58,18,17,12);
+  const bed=groupAt(backdrop,-30,0,-89);
+  box(bed,darkWood,0,3,0,24,6,37);box(bed,ivory,0,6.75,0,23.5,1.5,36.5);
+  box(bed,rugMat,0,7.66,-2.9,23.7,.64,28.5);
+  for(const side of [-1,1])ell(bed,ivory,side*5.3,8.1,12.3,4.8,1.15,4.6);
+  box(bed,wood,0,9,18.2,25,14,1.2);
+  // Small giant-room objects: hexagonal pencil body, exposed wood and lead.
+  const pencilBodyGeo=new THREE.CylinderGeometry(1,1,1,6),pencilTipGeo=new THREE.ConeGeometry(1,1,6);
+  shared.add(pencilBodyGeo);shared.add(pencilTipGeo);
+  function pencil(parent,a,b,rad,color){
+    const g=groupAt(parent,a.x,a.y,a.z),v=b.clone().sub(a),len=v.length();
+    g.quaternion.setFromUnitVectors(V(0,1,0),v.normalize());
+    cylinder(g,color,0,len*.43,0,rad,len*.76,0,0,0,pencilBodyGeo);
+    cylinder(g,silver,0,len*.075,0,rad*1.04,len*.12);
+    cylinder(g,pink,0,-len*.018,0,rad*.98,len*.10);
+    cylinder(g,paleWood,0,len*.866,0,rad,len*.20,0,0,0,pencilTipGeo);
+    cylinder(g,ink,0,len*.99,0,rad*.30,len*.10,0,0,0,pencilTipGeo);
+    return g;
+  }
+  function book(parent,x,top,z,w,d,h,cover,turn=0){
+    const g=groupAt(parent,x,top,z);g.rotation.y=turn;
+    box(g,cover,0,-.13,0,w,.26,d);
+    box(g,pages,.055,-h*.50,0,w*.94,h-.49,d*.92);
+    box(g,cover,0,-h+.12,0,w,.24,d);
+    box(g,cover,-w/2+.17,-h/2,0,.34,h,d);
+    for(const s of [-1,1])box(g,brass,-w/2+.36,-h/2,s*d*.29,.045,h*.72,.15);
+    return g;
+  }
+  function cup(parent,x,y,z,rad,h,col){
+    const g=groupAt(parent,x,y,z);
+    // Thick-walled cup using a lathe profile, with opening and dark tea.
+    const profile=[V(0,0),V(rad*.78,0),V(rad*.93,.14),V(rad,h-.10),V(rad*.98,h),V(rad*.89,h),V(rad*.82,.22),V(0,.22)];
+    const pts=profile.map(p=>new THREE.Vector2(p.x,p.y));
+    const o=mesh(new THREE.LatheGeometry(pts,32),col,0,0,0,g);
+    const handle=mesh(new THREE.TorusGeometry(rad*.60,rad*.15,10,26),col,rad*.99,h*.54,0,g);
+    handle.scale.set(.72,1,1);
+    cylinder(g,brown,0,h*.77,0,rad*.81,.045);
+    return g;
+  }
+  function pencilPot(parent,x,y,z){
+    const g=groupAt(parent,x,y,z);cylinder(g,teal,0,2.65,0,2.5,5.3);
+    cylinder(g,ink,0,5.32,0,2.26,.06);
+    for(let i=0;i<7;i++){
+      const theta=i*2.4,rr=r(.2,1.7);
+      pencil(g,V(Math.cos(theta)*rr,2.8,Math.sin(theta)*rr),V(Math.cos(theta)*rr*2.0,r(8.2,11.6),Math.sin(theta)*rr*2),.34,[red,blue,green,ochre,pink,purple,teal][i]);
+    }
+    return g;
+  }
+  // Objects on the cabinets and side tables help reveal the tiny scale.
+  cup(backdrop,32,13.55,-5,3.7,6.4,ivory);
+  pencilPot(backdrop,31,13.55,-17);
+  for(let i=0;i<5;i++)book(backdrop,33,12.54+(i+1)*.8,-58,10.5+i*.12,8.6,.8,[blue,ochre,purple,teal,red][i],r(-.12,.12));
+  const board=groupAt(backdrop,0,14,-140.5);
+  box(board,wood,0,0,0,24,17,.68);
+  box(board,cream,0,0,.40,22.8,15.8,.22);
+  for(let i=0;i<4;i++)box(board,[pink,ochre,teal,blue][i],-7+i*4.6,r(-4,4),.58,3.6,4.3,.11,0,0,r(-.12,.14));
+  // Massive desk lamp, raised above the character and outside the route.
+  const lamp=groupAt(backdrop,24,13,-57);
+  cylinder(lamp,navy,0,.46,0,3.9,.92);
+  link(lamp,silver,V(0,.9,0),V(-2,10,0),.47);link(lamp,silver,V(-2,10,0),V(-7,15,0),.47);
+  const shade=mesh(new THREE.CylinderGeometry(2.2,5,4.7,28,1,true),blue,-7,12.8,0,lamp);
+  cylinder(lamp,M(0xfff3bc,{emissive:0xffd792,emissiveIntensity:.7}),-7,10.47,0,4.9,.10);
+  const warm=new THREE.PointLight(0xffe1a3,22,26,1.7);warm.position.set(-7,9.9,0);lamp.add(warm);
+  // Playable objects have one exact solid top; textured sides and support
+  // furniture sit below it. Movement is on the same deck collision shape.
+  function platform(x,z,w,d,top,type,amp=0,period=5.2,phase=0,checkpoint=false){
+    const group=groupAt(scene,x,top,z);
+    const q={i:platforms.length,x,z,w,d,top,baseX:x,baseTop:top,prevX:x,prevTop:top,dx:0,dy:0,group,type,amp,period,phase,checkpoint};
+    platforms.push(q);const moving=type==='rulerMove'||type==='bookLift'||type==='eraserMove'||type==='caseMove';
+    if(!moving)staticRoots.push(group);
+    if(type==='table'||type==='track'||type==='fanTable'){
+      box(group,paleWood,0,type==='track'?-.33:-.31,0,w,type==='track'?.58:.62,d);
+      box(group,darkWood,0,-.78,0,w*.96,.32,d*.96);
+      for(const sx of [-1,1])for(const sz of [-1,1])
+        box(group,darkWood,sx*(w*.41),-(top+.55)*.5,sz*(d*.37),.85,top-.65,.85);
+      if(type==='track'){
+        box(group,navy,0,-.020,0,w-.18,.040,d-.22);
+        for(const s of [-1,1])box(group,ivory,s*(w/2-.16),.014,0,.075,.022,d-.38);
+      }
+    }else if(type==='ruler'||type==='rulerMove'){
+      box(group,ochre,0,-.29,0,w,.58,d);
+      box(group,brass,0,-.66,0,w*.98,.16,d*.98);
+      for(let i=0;i<=16;i++){
+        const zz=-d/2+.18+(d-.36)*i/16,len=i%4===0?.82:i%2?.37:.58;
+        box(group,ink,-w/2+len/2+.12,.012,zz,len,.015,.036);
+      }
+      for(const s of [-1,1])box(group,paleWood,s*(w/2-.05),-.025,0,.095,.04,d-.08);
+    }else if(type==='eraserMove'){
+      box(group,pink,0,-.33,-d*.20,w,.66,d*.60);
+      box(group,blue,0,-.33,d*.30,w,.66,d*.40);
+      box(group,pages,0,.009,d*.12,w-.10,.018,.11);
+      box(group,cream,0,-.76,0,w*.94,.2,d*.92);
+    }else if(type==='caseMove'){
+      box(group,teal,0,-.38,0,w,.76,d);
+      box(group,navy,0,-.47,0,w*.92,.18,d+.06);
+      for(const s of [-1,1])box(group,silver,s*(w/2-.12),-.44,0,.17,.10,d-.25);
+      for(let i=0;i<11;i++)box(group,silver,0,.012,-d/2+.30+i*(d-.6)/10,.28,.023,.04);
+      box(group,ochre,.32,.035,d*.29,.53,.052,.21);
+    }else{
+      const cover=[red,blue,green,purple,teal,ochre][q.i%6];
+      const h=q.checkpoint?1.22:type==='finish'?1.42:1.0;
+      book(group,0,0,0,w,d,h,cover);
+      // Distinct lower stacked books on stationary landing islands, with
+      // their upper surfaces below the active deck.
+      for(let j=0;j<(q.checkpoint||type==='finish'?3:moving?1:2);j++)
+        book(group,0,-h-(j*.8),0,w*.91,d*.91,.8,[ochre,blue,purple,teal][(q.i+j)%4],0);
+      if(!moving){
+        box(group,darkWood,0,-top*.70,0,w*.57,top*.60,d*.56);
+      }
+    }
+    return q;
+  }
+  const start=platform(0,5,14,13,6.2,'table');
+  platform(-3.6,-6,6,5.5,6.50,'book');
+  platform(3.0,-13.8,6,5.6,6.85,'ruler');
+  platform(-3.2,-21,6,5.6,7.10,'book');
+  const track=platform(0,-32,14,14,7.10,'track');
+  const mid=platform(0,-47,14,12,7.32,'notebook',0,5,0,true);
+  platform(-2.6,-57,5.7,5.7,7.60,'rulerMove',1.35,4.8,.55);
+  platform(2.6,-64.6,5.8,5.5,7.65,'bookLift',.77,4.9,1.2);
+  platform(-2.8,-72,6,5.6,8.12,'eraserMove',1.42,5.2,2.2);
+  const fanTable=platform(0,-83,14,14,8.15,'fanTable');
+  platform(3.0,-94.5,6.2,5.5,8.52,'caseMove',1.30,5.0,1.15);
+  const end=platform(0,-106,15,12,8.88,'finish');
+  // Real-scale supporting toy structures under moving stages, kept below
+  // jump height and the deck surface. They don't act as invisible platforms.
+  for(const q of platforms.filter(q=>['rulerMove','bookLift','eraserMove','caseMove'].includes(q.type))){
+    const support=groupAt(scene,q.baseX,0,q.z);staticRoots.push(support);
+    for(let n=0;n<3;n++){
+      box(support,[ochre,red,blue][n],0,.78+n*1.55,0,q.w*.65,1.5,q.d*.62);
+      for(const side of [-1,1])cylinder(support,[ochre,red,blue][n],side*q.w*.15,1.56+n*1.55,0,.45,.18);
+    }
+  }
+  // Giant desk accessories on safe side edges (out of the central path).
+  pencilPot(start.group,-5.45,0,3.2);
+  cup(start.group,5.6,0,2.9,1.3,2.1,ivory);
+  pencil(start.group,V(5.5,.38,-3.8),V(4.8,.38,1.2),.20,red);
+  for(const side of [-1,1]){
+    // The checkpoint notebook has a visible spiral on its far sides.
+    for(let i=0;i<9;i++){
+      const loop=mesh(new THREE.TorusGeometry(.25,.052,7,14),silver,side*(mid.w/2-.26),.13,-mid.d/2+.63+i*(mid.d-1.26)/8,mid.group);
+      loop.rotation.y=Math.PI/2;
+    }
+    book(end.group,side*5.8,.90,2.9,1.9,3.1,.90,side===1?red:blue);
+    cup(fanTable.group,side*6.15,0,5.9,.65,1.35,side===1?teal:purple);
+  }
+  const sealMat=M(0x5bffd0,{emissive:0x22c99a,emissiveIntensity:.82,roughness:.43});
+  const seal=mesh(new THREE.TorusGeometry(1.65,.07,10,52),sealMat,0,.05,0,mid.group);seal.rotation.x=-Math.PI/2;
+  const innerSeal=mesh(new THREE.TorusGeometry(1.17,.033,8,40),sealMat,0,.055,0,mid.group);innerSeal.rotation.x=-Math.PI/2;
+  // Toy cars traverse the actual traffic lanes after an amber warning.
+  // The model hood faces local +X, and wheels turn with signed travel.
+  function toyCar(q,z,side,period,offset,col){
+    const root=groupAt(scene,0,q.top,z);
+    const stripeMat=new THREE.MeshBasicMaterial({color:0xdaeaff,transparent:true,opacity:.11,depthWrite:false});
+    const stripe=box(root,stripeMat,0,.025,0,q.w-.35,.014,2.17);
+    const edgeMat=new THREE.MeshBasicMaterial({color:0xf5d077,transparent:true,opacity:.62,depthWrite:false});
+    for(const s of [-1,1]){
+      for(let i=0;i<7;i++)box(root,edgeMat,-q.w*.43+i*q.w*.143,.036,s*1.12,.84,.016,.07);
+    }
+    const car=groupAt(root,0,0,0);
+    const underside=box(car,black,0,.39,0,3.38,.45,1.41);
+    box(car,col,0,.77,0,3.55,.66,1.52);
+    box(car,col,.94,1.12,0,1.32,.27,1.48);
+    box(car,glass,-.36,1.29,0,1.51,.66,1.30,0,0,-.09);
+    box(car,col,-.42,1.68,0,1.31,.15,1.22);
+    for(const s of [-1,1]){
+      box(car,silver,0,.52,s*.79,2.8,.12,.12);
+      box(car,ivory,1.81,.91,s*.48,.1,.28,.42);
+      box(car,red,-1.81,.87,s*.49,.10,.22,.30);
+    }
+    box(car,silver,1.82,.50,0,.13,.18,1.43);
+    box(car,silver,-1.82,.50,0,.13,.18,1.43);
+    const wheels=[];
+    for(const x of [-1.12,1.12])for(const s of [-1,1]){
+      const pivot=groupAt(car,x,.39,s*.78);
+      cylinder(pivot,rubber,0,0,0,.42,.28,Math.PI/2);
+      cylinder(pivot,silver,0,0,s*.16,.24,.044,Math.PI/2);
+      box(pivot,ink,0,0,s*.191,.32,.075,.032);wheels.push(pivot);
+    }
+    const light=new THREE.MeshBasicMaterial({color:0xffc962,transparent:true,opacity:.0,depthWrite:false});
+    const signal=ell(root,light,0,.35,0,.24,.24,.24);
+    cars.push({q,z,side,period,offset,root,car,wheels,stripeMat,edgeMat,signal,light,
+      extent:q.w/2-1.63,phase:'safe',x:0,y:q.top,dir:1,halfX:1.9,halfZ:.88});
+  }
+  toyCar(track,-29.5,1,4.8,.3,red);
+  toyCar(track,-34.4,-1,5.0,2.0,blue);
+  // Giant spinning toy propellers. Blade geometry and collision use the
+  // same actual angular center, blade length, and low sweeping height.
+  function toyFan(q,x,z,dir,phase,col){
+    const root=groupAt(scene,x,q.top,z);
+    cylinder(root,navy,0,.115,0,.76,.23);
+    cylinder(root,silver,0,.40,0,.28,.50);
+    const rotor=groupAt(root,0,.69,0);
+    const rad=3.10,width=.39;
+    for(let k=0;k<3;k++){
+      const blade=groupAt(rotor,0,0,0);blade.rotation.y=k*Math.PI*2/3;
+      // Long tapered rounded blades with a broad visible safety stripe.
+      box(blade,col,(rad+.48)/2,0,0,rad-.48,.18,width*2);
+      ell(blade,col,rad-.18,0,0,.30,.105,width);
+      box(blade,ochre,rad-.57,.102,0,.40,.023,width*1.75);
+    }
+    cylinder(rotor,red,0,.02,0,.51,.34);
+    cylinder(rotor,silver,0,.22,0,.25,.09);
+    const ring=mesh(new THREE.TorusGeometry(rad,.04,6,56),new THREE.MeshBasicMaterial({color:0xd49a57,transparent:true,opacity:.67,depthWrite:false}),0,.026,0,root);
+    ring.rotation.x=-Math.PI/2;
+    fans.push({q,x,z,dir,phase,root,rotor,rad,width,angle:phase,bladeY:q.top+.69,rate:1.47});
+  }
+  toyFan(fanTable,-2.45,-79.0,1,.6,blue);
+  toyFan(fanTable,2.45,-87.1,-1,1.8,teal);
+  const portal=makePortal(scene,0,end.top+1.80,-110.48,1.78);
+  // Bake static repeated parts in instanced batches; moving hazards and
+  // platforms remain independent and mobile controls are unchanged.
+  scene.updateMatrixWorld(true);
+  const batches=new Map();
+  for(const root of staticRoots)root.traverse(o=>{
+    if(!o.isMesh||!shared.has(o.geometry)||Array.isArray(o.material))return;
+    const k=o.geometry.uuid+':'+o.material.uuid;
+    if(!batches.has(k))batches.set(k,[]);batches.get(k).push(o);
+  });
+  for(const list of batches.values()){
+    if(list.length<4)continue;
+    const first=list[0],batch=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+    list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
+    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  return {scene,platforms,cars,fans,portal,sealMat,woodTex,pageTex,
+    checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
+}
+function tinyPoseAt(q,time){
+  if(!['rulerMove','bookLift','eraserMove','caseMove'].includes(q.type))return {x:q.baseX,top:q.baseTop};
+  const f=time*Math.PI*2/q.period+q.phase;
+  return q.type==='bookLift'?{x:q.baseX+.22*Math.sin(f*.8),top:q.baseTop+q.amp*Math.sin(f)}:
+    {x:q.baseX+q.amp*Math.sin(f),top:q.baseTop+.16*Math.sin(f*1.15+.4)};
+}
+function tinyPlatformPose(q,time,reset=false){
+  const pose=tinyPoseAt(q,time);
+  q.prevX=reset?pose.x:q.x;q.prevTop=reset?pose.top:q.top;
+  q.x=pose.x;q.top=pose.top;q.dx=q.x-q.prevX;q.dy=q.top-q.prevTop;q.group.position.set(q.x,q.top,q.z);
+}
+function tinyInside(q,x,z){return Math.abs(x-q.x)<=q.w/2+.12&&Math.abs(z-q.z)<=q.d/2+.12;}
+function tinyCarPose(q,time){
+  const cycle=Math.floor((time+q.offset)/q.period),age=(time+q.offset)-cycle*q.period;
+  const fire=q.period-1.65,warn=fire-.84;
+  q.dir=q.side*(cycle%2===0?1:-1);
+  q.phase=age<warn?'safe':age<fire?'warning':'travel';
+  const f=q.phase==='travel'?clamp((age-fire)/1.65,0,1):0;
+  q.x=q.dir*lerp(-q.extent,q.extent,f);q.car.position.x=q.x;
+  q.car.rotation.y=q.dir>0?0:Math.PI;
+  for(const w of q.wheels)w.rotation.z=-f*q.extent*2/.42;
+  q.stripeMat.color.setHex(q.phase==='safe'?0xbbdfff:q.phase==='warning'?0xffcb58:0xf47348);
+  q.stripeMat.opacity=q.phase==='safe'?.09:q.phase==='warning'?.40+.09*Math.sin(age*23):.31;
+  q.edgeMat.color.setHex(q.phase==='travel'?0xff9880:0xffdb87);
+  q.light.opacity=q.phase==='warning'?.75:0;
+  q.signal.position.x=q.x+q.dir*1.9;
+}
+function tinyFanPose(q,time){
+  q.angle=q.phase+q.dir*q.rate*time;q.rotor.rotation.y=q.angle;
+}
+function tinyFanHit(q,p){
+  const feet=p.y-1.25,head=p.y+1.30;
+  if(feet>q.bladeY+.12||head<q.bladeY-.13)return false;
+  const dx=p.x-q.x,dz=p.z-q.z;
+  if(Math.hypot(dx,dz)<.82)return true;
+  for(let k=0;k<3;k++){
+    const a=q.angle+k*Math.PI*2/3,ux=Math.cos(a),uz=-Math.sin(a);
+    const l=clamp(dx*ux+dz*uz,.48,q.rad);
+    if(Math.hypot(dx-ux*l,dz-uz*l)<q.width+.38)return true;
+  }
+  return false;
+}
+function tinyCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.7,11.4));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*8.5));
+  camera.lookAt(player.position.x,player.position.y+.32,player.position.z-3.15);
+}
+function tinyRespawn(reason=''){
+  const c=tiny,q=c.platforms[c.checkpoint];
+  resetMotion();c.courseTime=0;
+  c.platforms.forEach(p=>tinyPlatformPose(p,0,true));
+  c.cars.forEach(h=>tinyCarPose(h,0));c.fans.forEach(h=>tinyFanPose(h,0));
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=.85;c.passed=q.i;
+  c.sealMat.color.setHex(c.checkpoint?0xb8ffe8:0x5bffd0);
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Notebook Nook':'Checkpoint: Desktop';
+  $('score').textContent='Tiny landings: '+c.passed+' / 11';
+  $('pressStatus').style.display='none';tinyCamera(0,true);
+  if(reason){sound(186,89,.31,'triangle');announce(reason+' Back to your checkpoint!',2200);}
+}
+function enterTiny(){
+  if(!tiny)tiny=createTiny();
+  world='tiny';playing=true;tiny.checkpoint=0;
+  tiny.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Tiny Trouble';setTouchMode('jump');
+  tinyRespawn();sound(330,920,.4,'triangle');
+  announce('TINY TROUBLE! Jump across giant desk objects, dodge toy cars and avoid spinning propellers.',4300);
+}
+function updateTiny(dt,t){
+  const c=tiny,p=player.position;animatePortal(c.portal,t);
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.platforms.forEach(q=>tinyPlatformPose(q,c.courseTime));
+  c.cars.forEach(q=>tinyCarPose(q,c.courseTime));c.fans.forEach(q=>tinyFanPose(q,c.courseTime));
+  if(c.grounded>=0){const q=c.platforms[c.grounded];p.x+=q.dx;p.y+=q.dy;}
+  const input=movementInput(),moving=input.lengthSq()>0;
+  c.velocity.lerp(input.multiplyScalar(7.8),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,515,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25,prevGround=c.grounded;
+  p.addScaledVector(c.velocity,dt);c.verticalVelocity-=16.7*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    let land=null,high=-Infinity;
+    for(const q of c.platforms){
+      if(!tinyInside(q,p.x,p.z))continue;
+      if((q.i===prevGround||oldFeet>=Math.min(q.prevTop,q.top)-.12)&&p.y-1.25<=q.top+.002&&q.top>high){land=q;high=q.top;}
+    }
+    if(land){
+      p.y=high+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.13;
+      if(land.i>c.passed)c.passed=land.i;
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.sealMat.color.setHex(0xb8ffe8);
+        $('checkpoint').textContent='Checkpoint: Notebook Nook';
+        announce('NOTEBOOK NOOK CHECKPOINT SAVED!',2200);sound(445,1120,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=11.1;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,515,.16,'triangle');}
+    }
+  }
+  if(c.invulnerable<=0){
+    for(const q of c.cars){
+      if(Math.abs(p.x-q.x)<q.halfX+.39&&Math.abs(p.z-q.z)<q.halfZ+.39&&p.y-1.25<q.q.top+1.82&&p.y+1.3>q.q.top+.10){
+        tinyRespawn('A toy car bumped you!');return;
+      }
+    }
+    for(const q of c.fans){
+      if(tinyFanHit(q,p)){tinyRespawn('The spinning toy caught you!');return;}
+    }
+  }
+  if(p.y-1.25<.15||Math.abs(p.x)>18||p.z>18||p.z<-118){
+    tinyRespawn('You fell off the desk!');return;
+  }
+  $('score').textContent='Tiny landings: '+c.passed+' / 11';
+  const warning=c.cars.some(q=>q.phase==='warning'&&Math.abs(p.z-q.z)<5.2);
+  const crossing=c.cars.some(q=>q.phase==='travel'&&Math.abs(p.z-q.z)<4.8);
+  const spinning=c.fans.some(q=>Math.abs(p.z-q.z)<4.6);
+  $('pressStatus').style.display=warning||crossing||spinning?'block':'none';
+  if(warning)$('pressStatus').textContent='TOY TRAFFIC — GET READY!';
+  else if(crossing)$('pressStatus').textContent='TOY CAR CROSSING — WAIT OR JUMP!';
+  else if(spinning)$('pressStatus').textContent='SPINNING TOYS — GO AROUND OR JUMP!';
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.15:(moving?-.12:0),1-Math.exp(-dt*14));
+  body.rotation.z=lerp(body.rotation.z,0,1-Math.exp(-dt*8));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.69:(moving?Math.sin(phase)*.75:0);
+    l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
     playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
-    announce('CRYSTAL CAVERNS COMPLETE!',2400);sound(400,1320,.4,'triangle');
+    announce('TINY TROUBLE COMPLETE!',2400);sound(410,1340,.4,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Thirteen Worlds Complete!';
-      $('instructions').textContent='You discovered the heart of the caverns! 13 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Tiny Trouble';
+      $('menuTitle').textContent='Fourteen Worlds Complete!';
+      $('instructions').textContent='You made it across the giant desk! 14 of 20 worlds complete.';
+      $('controlText').textContent='Next adventure: Carnival Chaos';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  crystalCamera(dt);
+  tinyCamera(dt);
 }
 
 
@@ -8621,7 +9093,8 @@ const developerWorlds=[
   {key:'sky',name:'Sky Kingdom',start:enterSky},
   {key:'tornado',name:'Tornado Alley',start:enterTornado},
   {key:'pirate',name:'Pirate’s Cove',start:enterPirate},
-  {key:'crystal',name:'Crystal Caverns',start:enterCrystal}
+  {key:'crystal',name:'Crystal Caverns',start:enterCrystal},
+  {key:'tiny',name:'Tiny Trouble',start:enterTiny}
 ];
 const developerButtons=[];
 function closeDeveloper(restoreFocus=true){
@@ -8742,6 +9215,8 @@ function animate(){
     updatePirate(dt,t);
   }else if(world==='crystal'){
     updateCrystal(dt,t);
+  }else if(world==='tiny'){
+    updateTiny(dt,t);
   }
 
   renderer.render(
@@ -8754,7 +9229,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:world==='pirate'?pirate.scene:crystal.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:world==='pirate'?pirate.scene:world==='crystal'?crystal.scene:tiny.scene,
     camera
   );
 }
