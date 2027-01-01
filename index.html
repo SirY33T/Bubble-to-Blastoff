@@ -108,7 +108,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.12.2</div>
+  <div id="version">Version 1.13.0</div>
 </div>
 
 <div id="message"></div>
@@ -145,7 +145,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.12.2</small>
+  <small>Version 1.13.0</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -1868,6 +1868,7 @@ function clearKeys(){
   if(pirate)pirate.jumpBuffer=0;
   if(crystal)crystal.jumpBuffer=0;
   if(tiny)tiny.jumpBuffer=0;
+  if(carnival)carnival.jumpBuffer=0;
 }
 
 function resetMotion(){
@@ -2211,6 +2212,9 @@ function queueJump(){
     }
     if(world==='tiny'&&tiny){
       tiny.jumpBuffer=.17;
+    }
+    if(world==='carnival'&&carnival){
+      carnival.jumpBuffer=.17;
     }
   }
 
@@ -9389,16 +9393,422 @@ function updateTiny(dt,t){
     l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
   }
   if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
+    enterCarnival();return;
+  }
+  tinyCamera(dt);
+}
+
+
+// ========================================
+// WORLD 15: CARNIVAL CHAOS
+// ========================================
+let carnival=null;
+function createCarnival(){
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x786a9b);
+  scene.fog=new THREE.FogExp2(0x9b7eab,.0081);
+  scene.add(new THREE.HemisphereLight(0xffdbca,0x6374a7,1.7));
+  const sun=new THREE.DirectionalLight(0xffc393,2.5);sun.position.set(-35,34,15);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x9dcaff,.95);fill.position.set(35,15,-48);scene.add(fill);
+  const M=(color,opts={})=>new THREE.MeshStandardMaterial({color,roughness:.67,...opts});
+  const cube=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,24),ball=new THREE.SphereGeometry(1,16,12),cone=new THREE.ConeGeometry(1,1,24);
+  const shared=new Set([cube,cyl,ball,cone]),decor=groupAt(scene,0,0,0),platforms=[],swings=[],sweepers=[],rides=[];
+  const red=M(0xd84055),cream=M(0xffe1b1),gold=M(0xf5b746,{metalness:.18}),teal=M(0x259aa9),navy=M(0x303c64),purple=M(0x8655b4),pink=M(0xe779a3),blue=M(0x4a80c8),green=M(0x6b9c75),steel=M(0x9dabb8,{metalness:.48,roughness:.43}),dark=M(0x2c273d),wood=M(0x956443);
+  const bulbs=[0xffd66f,0xff7094,0x83fff0,0xa8c5ff].map(color=>M(color,{emissive:color,emissiveIntensity:.72,roughness:.3}));
+  const colors=[red,teal,gold,purple,pink,blue];
+  const box=(g,m,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>{const o=mesh(cube,m,x,y,z,g);o.scale.set(w,h,d);o.rotation.set(rx,ry,rz);return o;};
+  const disk=(g,m,x,y,z,r,h,rx=0,rz=0,geo=cyl)=>{const o=mesh(geo,m,x,y,z,g);o.scale.set(r,h,r);o.rotation.set(rx,0,rz);return o;};
+  const oval=(g,m,x,y,z,sx,sy,sz)=>{const o=mesh(ball,m,x,y,z,g);o.scale.set(sx,sy,sz);return o;};
+  function link(g,m,a,b,r){const v=b.clone().sub(a),o=disk(g,m,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,r,v.length());o.quaternion.setFromUnitVectors(V(0,1,0),v.normalize());return o;}
+  function ring(g,m,x,y,z,r,t,flat=false){const o=mesh(new THREE.TorusGeometry(r,t,8,48),m,x,y,z,g);if(flat)o.rotation.x=Math.PI/2;return o;}
+  let seed=941712;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const r=(a,b)=>a+(b-a)*rnd();
+  // The original midway is viewed at sunset, with warm bulb trims against
+  // the cool sky. All decorative rides are well outside the playable lane.
+  const pavement=M(0x8e7d8c),grass=M(0x526e62),plazaMat=M(0xa996a4);
+  box(decor,grass,0,-.33,-53,138,.64,186);
+  box(decor,pavement,0,.025,-53,28,.05,169);
+  for(let i=0;i<34;i++){
+    const z=25-i*4.7;
+    for(const side of [-1,1]){
+      box(decor,plazaMat,side*19,.055,z,11,.06,4.55);
+      box(decor,cream,side*13.7,.15,z,.36,.30,4.55);
+    }
+  }
+  function stripedRoof(g,radius,y,height,m1,m2){
+    const n=32,pos=[],idx=[],col=[];
+    const a=new THREE.Color(m1.color),b=new THREE.Color(m2.color);
+    for(let i=0;i<n;i++){
+      const t=i*2*Math.PI/n,t2=(i+1)*2*Math.PI/n,color=Math.floor(i/2)%2?a:b;
+      pos.push(0,height,0,Math.cos(t)*radius,0,Math.sin(t)*radius,Math.cos(t2)*radius,0,Math.sin(t2)*radius);
+      for(let j=0;j<3;j++)col.push(color.r,color.g,color.b);
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals();
+    const m=M(0xffffff,{vertexColors:true,side:THREE.DoubleSide});
+    mesh(geo,m,0,y,0,g);
+  }
+  function tent(x,z,rad,high,main){
+    const g=groupAt(decor,x,0,z);
+    disk(g,dark,0,.22,0,rad+.5,.44);
+    const n=20;
+    for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n,rr=rad*Math.cos(Math.PI/n);
+      // Leave a clear opening toward the midway.
+      if(Math.abs(Math.sin(a))<.24&&Math.sign(Math.cos(a))===-Math.sign(x))continue;
+      box(g,i%2?cream:main,Math.cos(a)*rr,high/2,Math.sin(a)*rr,.15,high,rad*Math.sin(Math.PI/n)*2.02,0,-a,0);
+    }
+    stripedRoof(g,rad+.3,high,high*.68,main,cream);
+    disk(g,gold,0,high*1.68+.52,0,.28,1.05);
+    box(g,main,.58,high*1.68+1.04,0,1.2,.62,.07,0,.18,0);
+    for(let i=0;i<24;i++){
+      const a=i*2*Math.PI/24;oval(g,bulbs[i%4],Math.cos(a)*(rad+.28),high-.10,Math.sin(a)*(rad+.28),.15,.15,.15);
+    }
+  }
+  tent(-30,12,8.3,5.5,red);tent(29,-24,8.7,6.0,teal);tent(-28,-95,9.2,6.3,purple);tent(33,-119,8.6,5.5,red);
+  function booth(x,z,main){
+    const g=groupAt(decor,x,0,z);g.rotation.y=x>0?-Math.PI/2:Math.PI/2;
+    box(g,main,0,1.8,0,6.8,3.6,4.1);
+    box(g,dark,0,3.05,2.08,5.30,1.78,.14);
+    box(g,wood,0,2.13,2.40,6.65,.28,1.12);
+    box(g,cream,0,4.29,0,7.25,.42,4.7);
+    for(let i=0;i<8;i++){
+      box(g,i%2?main:cream,-3.12+i*.89,3.96,2.3,.90,.72,1.60,-.26);
+      oval(g,bulbs[i%4],-3.12+i*.89,4.36,2.50,.12,.12,.12);
+    }
+    for(let i=0;i<4;i++){
+      const px=-1.95+i*1.3;oval(g,colors[(i+1)%6],px,2.78,2.23,.42,.45,.36);
+      oval(g,cream,px,2.99,2.36,.20,.23,.17);
+    }
+  }
+  for(let i=0;i<7;i++)booth(i%2===0?18.6:-18.6,12-i*20.5,colors[i%6]);
+  // Tall Ferris wheel, individual upright gondolas, cross-braced legs.
+  const wheelRoot=groupAt(scene,-34,0,-43),wheelHub=groupAt(wheelRoot,0,18.4,0),wheel=groupAt(wheelHub,0,0,0);
+  for(const z of [-2.4,2.4]){
+    for(const side of [-1,1])link(wheelRoot,steel,V(side*8,.30,z),V(0,18.4,z),.44);
+    link(wheelRoot,navy,V(-8,.5,z),V(8,.5,z),.31);
+    ring(wheel,steel,0,0,z*.62,12.7,.19);
+  }
+  disk(wheelHub,gold,0,0,0,1.25,4.0,Math.PI/2);
+  const gondolas=[];
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6,x=Math.cos(a)*12.7,y=Math.sin(a)*12.7;
+    link(wheel,steel,V(0,0,0),V(x,y,0),.15);
+    link(wheel,steel,V(x,y,-1.48),V(x,y,1.48),.18);
+    const car=groupAt(wheel,x,y,0);gondolas.push(car);
+    box(car,colors[i%6],0,-.70,0,2.65,.65,2.13);
+    for(const s of [-1,1]){
+      box(car,cream,s*1.25,-.15,0,.12,1.36,2.18);
+      link(car,steel,V(s*1.22,.55,-.95),V(s*1.22,1.25,.10),.10);
+    }
+    box(car,colors[i%6],0,1.29,0,2.95,.24,2.40);
+    oval(wheel,bulbs[i%4],x,y,1.68,.25,.25,.25);
+  }
+  rides.push({type:'wheel',group:wheel,gondolas});
+  // Elevated roller coaster with paired rails and triangular supports.
+  const coaster=groupAt(decor,35,0,-72),railPoints=[];
+  for(let i=0;i<=64;i++){
+    const a=i*Math.PI*2/64;
+    railPoints.push(V(Math.cos(a)*14,7.5+4.5*Math.sin(a*2+.3)+1.7*Math.sin(a*3),Math.sin(a)*25));
+  }
+  for(let i=0;i<64;i++){
+    const a=railPoints[i],b=railPoints[i+1];
+    for(const side of [-1,1]){
+      const c=a.clone().add(V(side*.68,0,0)),d=b.clone().add(V(side*.68,0,0));link(coaster,red,c,d,.11);
+    }
+    if(i%2===0)link(coaster,gold,a.clone().add(V(-.85,0,0)),a.clone().add(V(.85,0,0)),.10);
+    if(i%4===0){
+      for(const side of [-1,1])link(coaster,cream,V(a.x+side*1.25,.12,a.z),V(a.x+side*.66,a.y-.10,a.z),.15);
+      link(coaster,steel,V(a.x-1.25,.12,a.z),V(a.x+.66,a.y-.10,a.z),.10);
+    }
+  }
+  // Two additional carriages travel the coaster loop in the background.
+  for(let j=0;j<3;j++){
+    const car=groupAt(scene,0,0,0);box(car,colors[j],0,.40,0,1.85,.73,2.2);box(car,cream,0,.90,-.45,1.51,.63,.24);
+    for(const s of [-1,1])for(const zz of [-.65,.65])disk(car,dark,s*.92,.17,zz,.24,.13,0,Math.PI/2);
+    rides.push({type:'coaster',group:car,points:railPoints,offset:j*.035,cx:35,cz:-72});
+  }
+  // Merry-go-round on the far side with a striped canopy, poles and horses.
+  const merry=groupAt(scene,-27,0,-70),turn=groupAt(merry,0,.6,0);
+  disk(merry,navy,0,.28,0,7.2,.56);disk(turn,gold,0,.08,0,7.1,.36);
+  disk(merry,cream,0,3.0,0,.65,5.5);stripedRoof(merry,7.2,5.5,3.1,red,cream);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,horse=groupAt(turn,Math.cos(a)*5,0,Math.sin(a)*5);horse.rotation.y=-a;
+    disk(horse,gold,0,2.4,0,.075,4.8);
+    oval(horse,i%2?cream:blue,0,1.6,0,.55,.68,1.12);
+    oval(horse,i%2?cream:blue,0,2.04,-.77,.40,.64,.44);oval(horse,i%2?cream:blue,0,2.58,-1.02,.36,.31,.50);
+    box(horse,red,0,2.2,.13,.70,.18,.74);
+    for(const s of [-1,1])for(const zz of [-.60,.60])link(horse,cream,V(s*.29,1.24,zz),V(s*.33,.32,zz+.26),.13);
+    oval(merry,bulbs[i%4],Math.cos(a)*7.15,5.45,Math.sin(a)*7.15,.17,.17,.17);
+  }
+  rides.push({type:'carousel',group:turn});
+  // Lamp posts, balloons and strings of warm bulbs, placed along both edges.
+  for(const side of [-1,1])for(let i=0;i<13;i++){
+    const z=19-i*12,x=side*14.2,g=groupAt(decor,x,0,z);
+    disk(g,navy,0,2.1,0,.11,4.2);disk(g,gold,0,.18,0,.42,.36);
+    oval(g,bulbs[0],0,4.37,0,.34,.38,.34);disk(g,navy,0,4.78,0,.40,.21,0,0,cone);
+    if(i<12)for(let j=1;j<9;j++){const f=j/9;oval(decor,bulbs[(i+j)%4],x,4.32-.65*Math.sin(f*Math.PI),z-f*12,.095,.095,.095);}
+    if(i%3===0){
+      const cluster=groupAt(decor,side*17,0,z+2);
+      for(let k=0;k<5;k++){const px=r(-.8,.8),py=r(3.4,4.8),pz=r(-.5,.5);link(cluster,cream,V(0,1.0,0),V(px,py-.4,pz),.015);oval(cluster,colors[(i+k)%6],px,py,pz,.42,.58,.42);}
+    }
+  }
+  // Distant trees and perimeter pennants frame the ride silhouettes.
+  for(let i=0;i<38;i++){
+    const side=i%2?1:-1,x=side*r(47,63),z=r(-140,30),h=r(3.5,8);
+    disk(decor,wood,x,h*.32,z,.30,h*.64);
+    oval(decor,green,x,h*.77,z,h*.37,h*.59,h*.38);
+  }
+  // Actual gameplay decks. On circular discs the top matches the collision
+  // radius exactly; flat graphic wedges and lights stay below y=.045.
+  function platform(x,z,w,d,top,type='stage',opts={}){
+    const group=groupAt(scene,x,top,z),q={i:platforms.length,group,x,z,w,d,top,baseX:x,baseZ:z,baseTop:top,prevTop:top,dx:0,dy:0,dz:0,type,circle:type==='orbit'||type==='spinner',...opts};
+    platforms.push(q);const color=colors[q.i%6];
+    if(q.circle){
+      const rad=w/2;
+      disk(group,color,0,-.43,0,rad,.86);
+      disk(group,cream,0,-.045,0,rad-.16,.09);
+      const wheelTop=groupAt(group,0,0,0);q.wheelTop=wheelTop;
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        box(wheelTop,color,Math.cos(a)*rad*.55,.009,Math.sin(a)*rad*.55,rad*.84,.018,.16,0,-a,0);
+        oval(group,bulbs[i%4],Math.cos(a)*rad,-.37,Math.sin(a)*rad,.13,.13,.13);
+      }
+      disk(group,gold,0,-.94,0,rad*.78,.17);
+    }else{
+      box(group,color,0,-.48,0,w,.96,d);
+      box(group,cream,0,-.035,0,w-.12,.07,d-.12);
+      for(const s of [-1,1]){
+        box(group,gold,s*(w/2-.13),.018,0,.17,.036,d-.12);
+        for(let i=0;i<Math.floor(d/.70);i++)oval(group,bulbs[i%4],s*w/2,-.44,-d/2+.40+i*.70,.11,.11,.11);
+      }
+      for(let i=0;i<Math.floor(w/.68);i++)oval(group,bulbs[i%4],-w/2+.40+i*.68,-.44,d/2,.11,.11,.11);
+    }
+    // Static support never protrudes into a jump surface. Moving platforms
+    // hang from broad ride mechanisms and do not spawn invisible floors.
+    const support=groupAt(decor,x,0,z);
+    if(q.type==='orbit'||q.type==='lift'){
+      disk(support,navy,0,.22,0,Math.min(w,d)*.50,.44);
+      disk(support,steel,0,Math.max(.3,top-2.1)*.50,0,.55,Math.max(.6,top-2.1));
+    }else{
+      for(const a of [-1,1])for(const b of [-1,1])link(support,navy,V(a*w*.24,.2,b*d*.24),V(a*w*.26,top-.85,b*d*.26),.22);
+      for(const a of [-1,1])link(support,steel,V(a*w*.24,.35,-d*.24),V(a*w*.26,top-.86,d*.26),.105);
+    }
+    return q;
+  }
+  const start=platform(0,6,13,12,5.4,'stage');
+  platform(-3.3,-5,5.9,5.9,5.75,'orbit',{ax:1.15,az:.65,period:5.8,phase:.30});
+  platform(3.2,-12,5.9,5.9,6.0,'orbit',{ax:1.30,az:.72,period:6.2,phase:2.1});
+  platform(-3.2,-19.2,5.9,5.9,6.22,'orbit',{ax:1.15,az:.70,period:5.5,phase:3.5});
+  const swingDeck=platform(0,-30,12.8,12.5,6.45,'stage');
+  const mid=platform(0,-44.2,13,11,6.7,'stage',{checkpoint:true});
+  platform(3.1,-54.1,6.3,5.9,7.0,'lift',{ay:.8,period:4.9,phase:.6});
+  platform(-3.0,-61.3,5.9,5.9,7.25,'orbit',{ax:1.2,az:.78,period:5.7,phase:1.8});
+  platform(3.15,-68.7,6.1,5.9,7.4,'lift',{ay:.78,period:5.3,phase:2.6});
+  const spinner=platform(0,-80.2,14.2,14.2,7.72,'spinner');
+  platform(-3.1,-91.9,6.2,6.2,8.05,'orbit',{ax:1.25,az:.66,period:6.1,phase:1.4});
+  const end=platform(0,-103,14,12.5,8.3,'stage');
+  // Clearly marked checkpoint on the unobstructed halfway platform.
+  const sealMat=M(0x67ffdd,{emissive:0x29cd95,emissiveIntensity:.76});
+  ring(mid.group,sealMat,0,.04,0,1.65,.065,true);ring(mid.group,sealMat,0,.034,0,1.2,.036,true);
+  // Swings: padded pendulums cross the bridge. Geometry and collisions use
+  // the exact same computed angle and length, unlike cosmetic hazards.
+  function pendulum(q,z,phase,dir){
+    const h=5.6,length=4.85,rad=.70;
+    const root=groupAt(scene,0,q.top,z);
+    for(const side of [-1,1]){
+      box(root,navy,side*6.05,h/2,0,.30,h,.42);
+      box(root,gold,side*6.05,h+.09,0,.60,.24,.68);
+    }
+    box(root,steel,0,h+.20,0,12.3,.24,.24);
+    const pivot=groupAt(root,0,h,0);
+    link(pivot,steel,V(0,0,0),V(0,-length,0),.075);
+    const weight=oval(pivot,red,0,-length,0,rad,rad,rad);
+    for(const s of [-1,1])ring(pivot,gold,0,-length+s*.22,0,rad*.94,.065,true);
+    const lane=M(0xf2b25c,{emissive:0xc36328,emissiveIntensity:.22});
+    for(let i=0;i<9;i++)box(root,lane,-5.5+i*1.38,.018,0,.96,.036,.16);
+    swings.push({q,z,root,pivot,h,length,rad,phase,dir,angle:0,x:0,y:0,period:3.8});
+  }
+  pendulum(swingDeck,-27.7,0,1);pendulum(swingDeck,-32.3,1.45,-1);
+  // Padded ride arms spin at knee height: jump over a passing arm or wait
+  // and move around it near the outer rim of the large carousel.
+  const rotor=groupAt(spinner.group,0,.47,0),sweepRadius=5.25;
+  disk(spinner.group,navy,0,.20,0,.56,.40);disk(rotor,gold,0,.05,0,.57,.38);
+  for(const s of [-1,1]){
+    box(rotor,red,s*(sweepRadius+.54)/2,0,0,sweepRadius-.40,.34,.39);
+    for(let j=1;j<=5;j++)box(rotor,cream,s*(.63+j*.79),.01,0,.20,.35,.405);
+    oval(rotor,gold,s*sweepRadius,0,0,.30,.24,.30);
+  }
+  sweepers.push({q:spinner,rotor,x:spinner.x,z:spinner.z,y:spinner.top+.47,rad:sweepRadius,width:.25,rate:.84,angle:0});
+  // Portal and entrance marquee are readable without floating opaque boards.
+  const portal=makePortal(scene,0,end.top+1.25,end.z-4.7,1.75);
+  for(const side of [-1,1]){
+    box(start.group,navy,side*5.6,1.6,4.5,.32,3.2,.39);
+    oval(start.group,bulbs[0],side*5.6,3.3,4.5,.24,.24,.24);
+    box(end.group,navy,side*5.7,1.2,-4.4,.26,2.4,.30);
+    oval(end.group,bulbs[1],side*5.7,2.55,-4.4,.24,.24,.24);
+  }
+  // Batch repeated static art for phone GPUs; animated rides and gameplay
+  // platforms stay separately transformable. No colliders come from scenery.
+  scene.updateMatrixWorld(true);
+  const batches=new Map();let decorCount=0;
+  decor.traverse(o=>{if(!o.isMesh)return;decorCount++;if(!shared.has(o.geometry))return;const k=o.geometry.uuid+':'+o.material.uuid;if(!batches.has(k))batches.set(k,[]);batches.get(k).push(o);});
+  for(const list of batches.values()){
+    if(list.length<4)continue;
+    const first=list[0],batch=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+    list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+  }
+  // Batch static parts relative to their own moving roots as well. This
+  // preserves animation (including separate gondola rotations) while cutting
+  // hundreds of small bulb, trim and railing draw calls on phones.
+  function batchLocal(root,deep=false){
+    const by=new Map(),inv=root.matrixWorld.clone().invert();
+    function add(o){
+      if(!o.isMesh||o.isInstancedMesh||!shared.has(o.geometry)||Array.isArray(o.material))return;
+      const k=o.geometry.uuid+':'+o.material.uuid;if(!by.has(k))by.set(k,[]);by.get(k).push(o);
+    }
+    if(deep)root.traverse(add);else root.children.forEach(add);
+    for(const list of by.values()){
+      if(list.length<3)continue;
+      const first=list[0],batch=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+      list.forEach((o,i)=>{batch.setMatrixAt(i,new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld));o.removeFromParent();});
+      batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();root.add(batch);
+    }
+  }
+  for(const q of platforms){batchLocal(q.group);if(q.wheelTop)batchLocal(q.wheelTop,true);}
+  for(const ride of rides){
+    if(ride.type==='wheel'){batchLocal(ride.group);for(const car of ride.gondolas)batchLocal(car,true);}
+    else batchLocal(ride.group,true);
+  }
+  for(const q of swings){batchLocal(q.root);batchLocal(q.pivot,true);}
+  for(const q of sweepers)batchLocal(q.rotor,true);
+  return {scene,platforms,swings,sweepers,rides,portal,sealMat,decorCount,checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
+}
+function carnivalPoseAt(q,time){
+  const f=time*Math.PI*2/(q.period||5)+ (q.phase||0);
+  return {x:q.baseX+(q.ax||0)*Math.sin(f),z:q.baseZ+(q.az||0)*Math.cos(f),top:q.baseTop+(q.ay||0)*Math.sin(f)};
+}
+function carnivalPlatformPose(q,time,reset=false){
+  const p=carnivalPoseAt(q,time);q.prevTop=reset?p.top:q.top;
+  q.dx=reset?0:p.x-q.x;q.dy=reset?0:p.top-q.top;q.dz=reset?0:p.z-q.z;
+  q.x=p.x;q.z=p.z;q.top=p.top;q.group.position.set(q.x,q.top,q.z);
+  if(q.wheelTop)q.wheelTop.rotation.y=time*(q.type==='spinner'?.18:.72);
+}
+function carnivalInside(q,x,z){
+  return q.circle?Math.hypot(x-q.x,z-q.z)<=q.w/2+.12:Math.abs(x-q.x)<=q.w/2+.12&&Math.abs(z-q.z)<=q.d/2+.12;
+}
+function carnivalSwingPose(q,time){
+  q.angle=q.dir*1.12*Math.sin(time*Math.PI*2/q.period+q.phase);q.pivot.rotation.z=q.angle;
+  q.x=Math.sin(q.angle)*q.length;q.y=q.q.top+q.h-Math.cos(q.angle)*q.length;
+}
+function carnivalSwingHit(q,p){
+  const y=clamp(q.y,p.y-1.08,p.y+1.15);
+  return Math.hypot(q.x-p.x,q.y-y,q.z-p.z)<q.rad+.38;
+}
+function carnivalSweepPose(q,time){q.angle=q.rate*time;q.rotor.rotation.y=q.angle;}
+function carnivalSweepHit(q,p){
+  if(p.y-1.25>q.y+.24||p.y+1.3<q.y-.24)return false;
+  const dx=p.x-q.x,dz=p.z-q.z,ux=Math.cos(q.angle),uz=-Math.sin(q.angle);
+  const k=clamp(dx*ux+dz*uz,-q.rad,q.rad);
+  return Math.hypot(dx-k*ux,dz-k*uz)<q.width+.35;
+}
+function carnivalRides(c,time){
+  for(const ride of c.rides){
+    if(ride.type==='wheel'){const a=time*.105;ride.group.rotation.z=a;for(const car of ride.gondolas)car.rotation.z=-a;}
+    else if(ride.type==='carousel')ride.group.rotation.y=time*.30;
+    else{
+      const n=ride.points.length-1,f=((time*.052+ride.offset)%1)*n,i=Math.floor(f),p=ride.points[i],q=ride.points[i+1];
+      ride.group.position.copy(p).lerp(q,f-i).add(V(ride.cx,.34,ride.cz));
+      ride.group.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
+    }
+  }
+}
+function carnivalCamera(dt,snap=false){
+  const target=player.position.clone().add(V(0,5.6,11.5));
+  if(snap)camera.position.copy(target);else camera.position.lerp(target,1-Math.exp(-dt*9));
+  camera.lookAt(player.position.x,player.position.y+.35,player.position.z-3.15);
+}
+function carnivalRespawn(reason=''){
+  const c=carnival,q=c.platforms[c.checkpoint];resetMotion();c.courseTime=0;
+  c.platforms.forEach(p=>carnivalPlatformPose(p,0,true));
+  c.swings.forEach(h=>carnivalSwingPose(h,0));c.sweepers.forEach(h=>carnivalSweepPose(h,0));carnivalRides(c,0);
+  player.position.set(q.x,q.top+1.25,q.z);
+  c.velocity.set(0,0,0);c.verticalVelocity=0;c.grounded=q.i;c.coyoteTime=.13;c.jumpBuffer=0;c.invulnerable=.8;c.passed=q.i;
+  c.sealMat.color.setHex(c.checkpoint?0xb8ffe8:0x67ffdd);
+  $('checkpoint').textContent=c.checkpoint?'Checkpoint: Prize Plaza':'Checkpoint: Carnival Entrance';
+  $('score').textContent='Carnival landings: '+c.passed+' / 11';
+  $('pressStatus').style.display='none';carnivalCamera(0,true);
+  if(reason){sound(185,90,.29,'triangle');announce(reason+' Back to your checkpoint!',2200);}
+}
+function enterCarnival(){
+  if(!carnival)carnival=createCarnival();
+  world='carnival';playing=true;carnival.checkpoint=0;
+  carnival.scene.add(player);helmet.visible=false;tank.visible=false;if(space)space.gear.visible=false;
+  limbs.forEach(l=>l.foot.scale.z=1);
+  $('worldName').textContent='Carnival Chaos';setTouchMode('jump');
+  carnivalRespawn();sound(330,920,.4,'triangle');
+  announce('CARNIVAL CHAOS! Jump onto moving carnival discs, dodge swinging weights and cross the spinning carousel.',4300);
+}
+function updateCarnival(dt,t){
+  const c=carnival,p=player.position;animatePortal(c.portal,t);
+  if(!playing)return;
+  c.courseTime+=dt;c.invulnerable=Math.max(0,c.invulnerable-dt);
+  c.platforms.forEach(q=>carnivalPlatformPose(q,c.courseTime));
+  c.swings.forEach(q=>carnivalSwingPose(q,c.courseTime));c.sweepers.forEach(q=>carnivalSweepPose(q,c.courseTime));carnivalRides(c,c.courseTime);
+  if(c.grounded>=0){const q=c.platforms[c.grounded];p.x+=q.dx;p.y+=q.dy;p.z+=q.dz;}
+  const input=movementInput(),moving=input.lengthSq()>0;
+  c.velocity.lerp(input.multiplyScalar(7.9),1-Math.exp(-dt*18));
+  if(!moving&&c.velocity.length()<.08)c.velocity.set(0,0,0);
+  if(c.grounded>=0)c.coyoteTime=.13;else c.coyoteTime=Math.max(0,c.coyoteTime-dt);
+  if(c.jumpBuffer>0&&(c.grounded>=0||c.coyoteTime>0)){
+    c.verticalVelocity=11.3;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,515,.16,'triangle');
+  }
+  c.jumpBuffer=Math.max(0,c.jumpBuffer-dt);
+  const oldFeet=p.y-1.25,prevGround=c.grounded;
+  p.addScaledVector(c.velocity,dt);c.verticalVelocity-=16.7*dt;p.y+=c.verticalVelocity*dt;c.grounded=-1;
+  if(c.verticalVelocity<=0){
+    let land=null,high=-Infinity;
+    for(const q of c.platforms){
+      if(!carnivalInside(q,p.x,p.z))continue;
+      if((q.i===prevGround||oldFeet>=Math.min(q.prevTop,q.top)-.13)&&p.y-1.25<=q.top+.002&&q.top>high){land=q;high=q.top;}
+    }
+    if(land){
+      p.y=high+1.25;c.verticalVelocity=0;c.grounded=land.i;c.coyoteTime=.13;c.passed=Math.max(c.passed,land.i);
+      if(land.checkpoint&&c.checkpoint!==land.i){
+        c.checkpoint=land.i;c.sealMat.color.setHex(0xb8ffe8);
+        $('checkpoint').textContent='Checkpoint: Prize Plaza';announce('PRIZE PLAZA CHECKPOINT SAVED!',2200);sound(445,1120,.3);
+      }
+      if(c.jumpBuffer>0){c.verticalVelocity=11.3;c.grounded=-1;c.coyoteTime=0;c.jumpBuffer=0;sound(225,515,.16,'triangle');}
+    }
+  }
+  if(c.invulnerable<=0){
+    for(const q of c.swings){if(carnivalSwingHit(q,p)){carnivalRespawn('A swinging weight caught you!');return;}}
+    for(const q of c.sweepers){if(carnivalSweepHit(q,p)){carnivalRespawn('The carousel arm bumped you!');return;}}
+  }
+  if(p.y-1.25<.15||Math.abs(p.x)>17||p.z>20||p.z<-115){carnivalRespawn('You fell off the carnival ride!');return;}
+  $('score').textContent='Carnival landings: '+c.passed+' / 11';
+  const nearSwing=c.swings.some(q=>Math.abs(p.z-q.z)<4.0),nearSweep=c.sweepers.some(q=>Math.abs(p.z-q.z)<7.5);
+  $('pressStatus').style.display=nearSwing||nearSweep?'block':'none';
+  if(nearSwing)$('pressStatus').textContent='SWINGING WEIGHTS — TIME YOUR CROSSING!';
+  else if(nearSweep)$('pressStatus').textContent='CAROUSEL ARMS — JUMP OVER OR GO AROUND!';
+  faceDirection(c.velocity,dt,12);
+  const airborne=c.grounded<0;
+  body.rotation.x=lerp(body.rotation.x,airborne?.15:(moving?-.12:0),1-Math.exp(-dt*14));body.rotation.z=lerp(body.rotation.z,0,1-Math.exp(-dt*8));
+  for(const l of limbs){
+    const phase=t*11+(l.side===1?Math.PI:0);
+    l.arm.rotation.x=airborne?-.69:(moving?Math.sin(phase)*.75:0);l.leg.rotation.x=airborne?l.side*.3:(moving?-Math.sin(phase)*.8:0);
+    l.arm.rotation.z=airborne?l.side*.26:l.side*.10;l.leg.rotation.z=0;
+  }
+  if(c.grounded===11&&p.distanceTo(c.portal.group.position)<2.42){
     playing=false;clearKeys();$('controls').dataset.active='false';$('pressStatus').style.display='none';
-    announce('TINY TROUBLE COMPLETE!',2400);sound(410,1340,.4,'triangle');
+    announce('CARNIVAL CHAOS COMPLETE!',2400);sound(410,1340,.4,'triangle');
     completionTimer=setTimeout(()=>{
-      $('menuTitle').textContent='Fourteen Worlds Complete!';
-      $('instructions').textContent='You made it across the giant desk! 14 of 20 worlds complete.';
-      $('controlText').textContent='Next adventure: Carnival Chaos';
+      $('menuTitle').textContent='Fifteen Worlds Complete!';
+      $('instructions').textContent='You conquered the carnival! 15 of 20 worlds complete.';
+      $('controlText').textContent='Five more worlds are coming.';
       $('play').textContent='PLAY AGAIN';$('menu').style.display='flex';
     },2400);return;
   }
-  tinyCamera(dt);
+  carnivalCamera(dt);
 }
 
 
@@ -9477,6 +9887,7 @@ function landingSupportAt(key,x,z,feet){
   else if(key==='pirate'&&pirate)list=pirate.platforms;
   else if(key==='crystal'&&crystal)list=crystal.platforms;
   else if(key==='tiny'&&tiny)list=tiny.platforms;
+  else if(key==='carnival'&&carnival)list=carnival.platforms;
   // Reef swimming and Dinosaur Flight are free vertical movement, not
   // platform landing worlds. A speculative shadow there would be misleading.
   if(!list)return null;
@@ -9507,6 +9918,8 @@ function landingSupportAt(key,x,z,feet){
       inside=crystalInside(q,x,z);offset=.052;
     }else if(key==='tiny'){
       inside=tinyInside(q,x,z);offset=.062;
+    }else if(key==='carnival'){
+      inside=carnivalInside(q,x,z);offset=.062;
     }
     if(!inside)continue;
     if(q.circle||key==='factory'&&q.type==='gear'){
@@ -9607,7 +10020,8 @@ const developerWorlds=[
   {key:'tornado',name:'Tornado Alley',start:enterTornado},
   {key:'pirate',name:'Pirate’s Cove',start:enterPirate},
   {key:'crystal',name:'Crystal Caverns',start:enterCrystal},
-  {key:'tiny',name:'Tiny Trouble',start:enterTiny}
+  {key:'tiny',name:'Tiny Trouble',start:enterTiny},
+  {key:'carnival',name:'Carnival Chaos',start:enterCarnival}
 ];
 const developerButtons=[];
 function closeDeveloper(restoreFocus=true){
@@ -9730,6 +10144,8 @@ function animate(){
     updateCrystal(dt,t);
   }else if(world==='tiny'){
     updateTiny(dt,t);
+  }else if(world==='carnival'){
+    updateCarnival(dt,t);
   }
 
   updateLandingShadow();
@@ -9744,7 +10160,7 @@ function animate(){
     world==='volcano'?volcano.scene:
     world==='dino'?dino.scene:
     world==='haunted'?haunted.scene:
-    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:world==='pirate'?pirate.scene:world==='crystal'?crystal.scene:tiny.scene,
+    world==='frozen'?frozen.scene:world==='factory'?factory.scene:world==='tomb'?tomb.scene:world==='sky'?sky.scene:world==='tornado'?tornado.scene:world==='pirate'?pirate.scene:world==='crystal'?crystal.scene:world==='tiny'?tiny.scene:carnival.scene,
     camera
   );
 }
