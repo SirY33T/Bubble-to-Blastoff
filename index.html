@@ -108,7 +108,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   <div id="score">Bubble Rings: 0 / 10</div>
   <div id="checkpoint">Checkpoint: Start</div>
   <div id="pressStatus" aria-live="polite"></div>
-  <div id="version">Version 1.12.0</div>
+  <div id="version">Version 1.12.1</div>
 </div>
 
 <div id="message"></div>
@@ -145,7 +145,7 @@ button{color:white;background:#087ba5;border:2px solid #73eeff;border-radius:14p
   </p>
   <button id="play" disabled>PLAY</button>
   <p id="loading">Loading adventure...</p>
-  <small>Version 1.12.0</small>
+  <small>Version 1.12.1</small>
 </div>
 
 <!-- Temporary developer controls, not part of normal progression. -->
@@ -8908,6 +8908,334 @@ function createTiny(){
   toyFan(fanTable,-2.45,-79.0,1,.6,blue);
   toyFan(fanTable,2.45,-87.1,-1,1.8,teal);
   const portal=makePortal(scene,0,end.top+1.80,-110.48,1.78);
+  // Expanded dressing for the miniature room. All of these are static,
+  // off-route scenery; none have a gameplay collider or move a landing.
+  const roomArt=groupAt(scene,0,0,0);roomArt.name='Tiny Trouble: expanded bedroom scenery';
+  staticRoots.push(roomArt);
+  const whitePlastic=M(0xe8e7df,{roughness:.43}),blackPlastic=M(0x263340,{roughness:.38});
+  const walnut=M(0x765849,{map:woodTex}),softBeige=M(0xbb9068,{map:clothTex,roughness:1});
+  const plushTan=M(0xc9ab87,{map:clothTex,roughness:1}),plushCream=M(0xe5d4b4,{map:clothTex,roughness:1});
+  const orange=M(0xe49348,{roughness:.53}),skyBlue=M(0x73b7cd),mint=M(0x8fbdad);
+  const shelfColors=[red,blue,teal,ochre,purple,green,orange,navy];
+  function sideDesk(x,z,w,d,h){
+    const g=groupAt(roomArt,x,0,z);
+    box(g,paleWood,0,h-.30,0,w,.60,d);
+    box(g,walnut,0,h-.74,0,w-.22,.35,d-.20);
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      box(g,darkWood,sx*(w/2-.48),h*.48,sz*(d/2-.48),.74,h*.95,.74);
+    }
+    for(const s of [-1,1])box(g,walnut,s*(w/2-.48),h*.27,0,.49,.42,d-.84);
+    return g;
+  }
+  function patternTexture(kind){
+    const can=document.createElement('canvas');can.width=512;can.height=320;
+    const c=can.getContext('2d');
+    const grad=c.createLinearGradient(0,0,0,320);
+    if(kind==='mountains'){
+      grad.addColorStop(0,'#243e66');grad.addColorStop(.58,'#83aab5');grad.addColorStop(1,'#f5cf94');
+      c.fillStyle=grad;c.fillRect(0,0,512,320);
+      c.fillStyle='#ffe0a4';c.beginPath();c.arc(380,79,37,0,Math.PI*2);c.fill();
+      for(let n=0;n<3;n++){
+        c.fillStyle=['#7894a2','#4e7083','#294a63'][n];c.beginPath();c.moveTo(0,320);
+        for(let i=0;i<=9;i++)c.lineTo(i*64-12,175+n*42-((i+n)%3===1?57:16)-11*Math.sin(i*2.6+n));
+        c.lineTo(512,320);c.closePath();c.fill();
+      }
+      c.fillStyle='#d4c2a0';c.fillRect(0,295,512,25);
+    }else if(kind==='space'){
+      grad.addColorStop(0,'#142e4a');grad.addColorStop(1,'#365273');c.fillStyle=grad;c.fillRect(0,0,512,320);
+      for(let i=0;i<43;i++){
+        const x=(i*103+45)%512,y=(i*67+15)%320;
+        c.fillStyle=i%5===0?'#ffe1aa':'#c9e9f6';c.beginPath();c.arc(x,y,i%7===0?2.6:1.1,0,6.28);c.fill();
+      }
+      c.fillStyle='#d3a166';c.beginPath();c.arc(362,99,65,0,6.28);c.fill();
+      c.save();c.translate(362,99);c.rotate(-.38);c.strokeStyle='#e6c18c';c.lineWidth=10;
+      c.beginPath();c.ellipse(0,0,99,23,0,0,Math.PI*2);c.stroke();c.restore();
+      c.save();c.translate(153,184);c.rotate(.37);
+      c.fillStyle='#e3e7e9';c.beginPath();c.moveTo(0,-86);c.quadraticCurveTo(36,-50,31,31);c.lineTo(-31,31);c.quadraticCurveTo(-36,-50,0,-86);c.fill();
+      c.fillStyle='#d56255';c.beginPath();c.moveTo(-24,-50);c.lineTo(0,-86);c.lineTo(24,-50);c.closePath();c.fill();
+      c.fillStyle='#6aacc8';c.beginPath();c.arc(0,-18,14,0,6.28);c.fill();
+      for(const s of [-1,1]){
+        c.fillStyle='#ce6253';c.beginPath();c.moveTo(s*28,-1);c.lineTo(s*52,42);c.lineTo(s*25,32);c.fill();
+      }
+      c.fillStyle='#f8be61';c.beginPath();c.moveTo(-16,34);c.lineTo(0,71);c.lineTo(17,34);c.fill();c.restore();
+    }else{
+      c.fillStyle='#e8d9bb';c.fillRect(0,0,512,320);
+      const palette=['#7197a3','#cca26e','#df9b90','#4f8986','#eac889'];
+      for(let i=0;i<7;i++){
+        c.fillStyle=palette[i%5];c.beginPath();c.arc(75+i*67,170+Math.sin(i)*52,43+i%3*9,0,6.28);c.fill();
+      }
+      c.strokeStyle='#b5b7a6';c.lineWidth=8;c.beginPath();c.moveTo(0,268);c.bezierCurveTo(150,180,300,310,512,216);c.stroke();
+    }
+    const tex=new THREE.CanvasTexture(can);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+  }
+  const pictureMats={};
+  for(const kind of ['mountains','space','pattern']){
+    pictureMats[kind]=new THREE.MeshBasicMaterial({map:patternTexture(kind),toneMapped:false});
+  }
+  function picture(parent,x,y,z,w,h,kind,yaw=0){
+    const g=groupAt(parent,x,y,z);g.rotation.y=yaw;
+    box(g,walnut,0,0,0,w+.6,h+.6,.32);
+    box(g,cream,0,0,.19,w-.10,h-.10,.06);
+    mesh(new THREE.PlaneGeometry(w-.34,h-.34),pictureMats[kind],0,0,.23,g);
+    return g;
+  }
+  // Side walls and far wall have original illustrated prints rather than
+  // flat empty paint. The camera faces the fronts of these frames.
+  for(const [z,kind,y] of [[8,'space',17],[-27,'mountains',19],[-69,'pattern',18],[-116,'space',19]])
+    picture(roomArt,44.73,y,z,12,8.25,kind,-Math.PI/2);
+  picture(roomArt,-18,17,-141.18,13,9,'mountains');
+  picture(roomArt,19,17,-141.16,13,9,'space');
+  picture(roomArt,0,26,-141.15,11,6.9,'pattern');
+  // A proper oversized computer workstation: screen, riser, keyboard,
+  // mouse, pad and readable keys. All graphics are generated locally.
+  const comp=sideDesk(20.4,-28.5,12.8,11.7,6.7);
+  const monitor=groupAt(comp,.6,6.70,-3.05);monitor.rotation.y=-.24;
+  box(monitor,blackPlastic,0,.21,0,5.5,.42,3.5);
+  box(monitor,blackPlastic,0,1.65,-.66,.97,2.72,.86);
+  box(monitor,blackPlastic,0,6.1,-.55,11.2,6.9,.74);
+  box(monitor,ink,0,6.10,-.14,10.72,6.38,.14);
+  mesh(new THREE.PlaneGeometry(10.30,5.97),pictureMats.mountains,0,6.18,-.053,monitor);
+  ell(monitor,teal,4.95,3.00,-.045,.085,.085,.048);
+  const keyboard=groupAt(comp,-.4,6.70,1.83);keyboard.rotation.y=.07;
+  box(keyboard,whitePlastic,0,.15,0,8.7,.30,3.02);
+  const keyw=.54,keyd=.39;
+  for(let row=0;row<5;row++)for(let i=0;i<13;i++){
+    if(row===4&&i>=4&&i<=9)continue;
+    box(keyboard,(i===0||i===12)?silver:cream,(i-6)*.64,.345,(row-2)*.52,keyw,.11,keyd);
+  }
+  box(keyboard,cream,.96,.345,1.04,3.76,.11,keyd);
+  box(comp,rugMat,4.74,6.728,2.15,2.69,.056,3.61);
+  ell(comp,whitePlastic,4.72,7.05,2.19,1.02,.34,1.32);
+  box(comp,blackPlastic,4.72,7.32,2.61,.13,.055,.41);
+  box(comp,blackPlastic,4.72,7.15,1.56,.058,.055,.60);
+  // A swivel desk chair, slightly turned toward the computer.
+  const chair=groupAt(roomArt,20.1,0,-17.8);chair.rotation.y=-.32;
+  cylinder(chair,silver,0,1.5,0,.28,2.5);
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5,dx=Math.cos(a)*2.7,dz=Math.sin(a)*2.7;
+    link(chair,blackPlastic,V(0,.42,0),V(dx,.30,dz),.17);
+    cylinder(chair,rubber,dx,.28,dz,.30,.22,Math.PI/2);
+  }
+  ell(chair,navy,0,3.05,0,3.2,.52,2.68);
+  box(chair,blackPlastic,0,4.6,1.9,.50,3.0,.56);
+  box(chair,blue,0,5.65,2.25,5.6,3.4,.72,-.12,0,0);
+  for(const s of [-1,1]){
+    link(chair,blackPlastic,V(s*2.30,3.1,0),V(s*2.55,4.35,.05),.16);
+    box(chair,navy,s*2.55,4.38,-.10,.52,.23,2.44);
+  }
+  // Near the entrance, a large classic alarm clock and bedside table.
+  const table=sideDesk(18.6,3.8,7.3,7.7,5.9);
+  const clockGroup=groupAt(table,0,5.9,-.45);clockGroup.rotation.y=-.24;
+  const clockRad=2.83;
+  cylinder(clockGroup,teal,0,3.08,0,clockRad,1.10,Math.PI/2);
+  cylinder(clockGroup,blackPlastic,0,3.08,.58,clockRad*.93,.19,Math.PI/2);
+  cylinder(clockGroup,ivory,0,3.08,.70,clockRad*.87,.10,Math.PI/2);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    box(clockGroup,ink,Math.sin(a)*2.19,3.08+Math.cos(a)*2.19,.767,.10,i%3===0?.33:.23,.045,0,0,-a);
+  }
+  // 10:10, with both hands angled and the clock face unbranded.
+  for(const [a,len,width] of [[-Math.PI/3,1.40,.15],[Math.PI/3,1.91,.10]]){
+    box(clockGroup,ink,Math.sin(a)*len*.43,3.08+Math.cos(a)*len*.43,.805,width,len,.061,0,0,-a);
+  }
+  cylinder(clockGroup,brass,0,3.08,.855,.16,.071,Math.PI/2);
+  for(const s of [-1,1]){
+    link(clockGroup,silver,V(s*1.40,1.06,.03),V(s*2.05,.06,.14),.16);
+    ell(clockGroup,silver,s*1.62,5.60,0,1.05,.50,.80);
+    link(clockGroup,silver,V(s*1.63,5.17,0),V(s*.97,4.92,0),.15);
+  }
+  link(clockGroup,silver,V(-.70,6.03,0),V(.70,6.03,0),.105);
+  // Deep bookcase, colored spine details, storage baskets and stacks of
+  // books. Furniture faces the course instead of being hidden at the wall.
+  function roomBookcase(x,z,w,h,d,yaw=0){
+    const g=groupAt(roomArt,x,0,z);g.rotation.y=yaw;
+    box(g,walnut,0,h*.5,-d*.47,w,h,.34);
+    for(const s of [-1,1])box(g,wood,s*(w/2-.22),h/2,0,.44,h,d);
+    for(let j=0;j<=4;j++)box(g,paleWood,0,.20+j*(h-.46)/4,0,w-.65,.40,d);
+    const cell=(h-.46)/4;
+    for(let j=0;j<4;j++){
+      let xx=-w/2+.66;
+      const floorY=.4+j*cell;
+      for(let k=0;k<10&&xx<w/2-1.1;k++){
+        const bw=r(.60,1.10),bh=r(cell*.49,cell*.88),bd=r(d*.49,d*.72);
+        if(xx+bw>w/2-.52)break;
+        const col=shelfColors[(k+j*2)%shelfColors.length],bx=xx+bw*.5;
+        box(g,col,bx,floorY+bh*.5,d*.09,bw,bh,bd);
+        box(g,pages,bx,floorY+bh*.49,d*.09-bd*.04,bw*.82,bh-.22,bd*.78);
+        box(g,col,bx,floorY+bh*.5,d*.09+bd*.47,bw*.96,bh,.09);
+        for(const s of [-1,1])box(g,brass,bx,floorY+bh*(s===1?.80:.17),d*.09+bd*.49,.65*bw,.055,.037);
+        xx+=bw+.08;
+      }
+    }
+    return g;
+  }
+  roomBookcase(-22.5,-39.0,12.0,17.5,5.4,.20);
+  roomBookcase(22.7,-123.6,12.8,17.6,5.6,-.12);
+  // Toy chest with a raised lid and a collection of large building bricks.
+  const chest=groupAt(roomArt,-20.5,0,-16.8);chest.rotation.y=.12;
+  box(chest,wood,0,.24,0,10.1,.48,6.6);
+  for(const s of [-1,1]){
+    box(chest,teal,s*4.83,2.1,0,.44,4.2,6.6);
+    box(chest,wood,0,2.1,s*3.08,9.2,4.2,.44);
+    box(chest,paleWood,0,4.17,s*3.08,9.7,.28,.53);
+  }
+  const lid=groupAt(chest,0,4.14,-3.15);lid.rotation.x=-.85;
+  box(lid,paleWood,0,.12,3.2,10.35,.42,6.4);
+  box(lid,teal,0,-.18,3.2,9.55,.23,5.50);
+  box(chest,brass,0,2.57,3.37,1.1,.64,.11);
+  function brick(parent,x,y,z,w,d,h,col,yaw=0){
+    const g=groupAt(parent,x,y,z);g.rotation.y=yaw;
+    box(g,col,0,h*.5,0,w,h,d);
+    const nx=Math.max(1,Math.round(w/.72)),nz=Math.max(1,Math.round(d/.72));
+    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+      const rad=Math.min(w/nx,d/nz)*.29;
+      cylinder(g,col,-w/2+(i+.5)*w/nx,h+.10,-d/2+(j+.5)*d/nz,rad,.20);
+    }
+    return g;
+  }
+  brick(chest,-2.3,.48,.1,3.4,3.0,2.03,blue,.18);
+  brick(chest,-2.3,2.70,.1,3.4,3.0,1.8,ochre,.18);
+  brick(chest,1.1,.48,-.8,3.0,2.8,2.63,purple,-.20);
+  brick(chest,1.1,3.3,-.8,3.0,2.8,1.85,red,-.20);
+  brick(chest,2.4,.48,1.5,3.1,2.2,.93,green,.30);
+  brick(chest,2.4,1.60,1.5,3.1,2.2,1.5,blue,.30);
+  brick(roomArt,-16.3,0,-8.2,4.0,3.4,1.8,blue,.16);
+  brick(roomArt,-18.0,1.8,-8.7,2.7,2.6,1.7,ochre,-.18);
+  brick(roomArt,-15.1,0,-13.0,3.4,2.2,1.6,red,-.19);
+  // A squat retro toy robot welcomes the player at the beginning of the
+  // bedroom. Rounded shoulders and a colored chest give it personality.
+  const toy=groupAt(roomArt,-18.6,0,2.9);toy.rotation.y=.42;
+  for(const s of [-1,1]){
+    box(toy,navy,s*1.10,.52,.40,2.0,1.04,2.65);
+    box(toy,silver,s*1.12,1.57,0,1.25,1.6,1.43);
+  }
+  box(toy,teal,0,3.9,0,4.65,3.4,2.65);
+  box(toy,cream,0,4.05,1.38,2.50,1.75,.12);
+  for(let i=0;i<3;i++)ell(toy,[red,ochre,green][i],(i-1)*.64,4.08,1.48,.19,.19,.095);
+  for(const s of [-1,1]){
+    ell(toy,silver,s*2.51,4.61,0,.78,.78,.78);
+    link(toy,blue,V(s*2.65,4.63,0),V(s*3.28,3.10,.14),.48);
+    ell(toy,navy,s*3.29,2.92,.15,.55,.61,.48);
+  }
+  cylinder(toy,silver,0,5.78,0,.52,.50);
+  box(toy,blue,0,7.0,0,3.6,2.35,2.7);
+  box(toy,blackPlastic,0,7.16,1.38,2.81,1.23,.12);
+  for(const s of [-1,1])ell(toy,ivory,s*.66,7.25,1.50,.26,.34,.095);
+  cylinder(toy,silver,0,8.57,0,.12,.85);ell(toy,red,0,9.04,0,.25,.25,.25);
+  // A soft stuffed bear sits on the bed, visible during the second half.
+  const bear=groupAt(roomArt,-23.2,7.97,-88.2);bear.rotation.y=.38;
+  ell(bear,softBeige,0,3.15,0,2.65,3.2,2.20);
+  ell(bear,plushCream,0,2.85,1.67,1.72,2.0,.62);
+  ell(bear,plushTan,0,7.02,.28,2.75,2.44,2.28);
+  for(const s of [-1,1]){
+    ell(bear,softBeige,s*2.0,9.02,.15,1.17,1.24,.72);
+    ell(bear,plushCream,s*2.0,9.10,.65,.69,.77,.30);
+    ell(bear,softBeige,s*2.46,3.60,-.04,1.22,1.66,1.18).rotation.z=s*.49;
+    ell(bear,softBeige,s*1.5,.83,1.0,1.62,.97,1.92);
+    ell(bear,plushCream,s*1.53,.83,2.39,.92,.66,.36);
+    ell(bear,ink,s*.98,7.57,2.11,.23,.30,.18);
+    ell(bear,ivory,s*.98-.05,7.68,2.25,.075,.08,.045);
+  }
+  ell(bear,plushCream,0,6.62,2.05,1.21,.90,.63);
+  ell(bear,ink,0,6.89,2.59,.39,.24,.22);
+  link(bear,ink,V(0,6.76,2.61),V(0,6.40,2.61),.039);
+  for(const s of [-1,1]){
+    link(bear,ink,V(0,6.40,2.61),V(s*.26,6.31,2.55),.036);
+    ell(bear,red,s*.57,5.1,1.72,.74,.42,.23).rotation.z=s*.30;
+  }
+  ell(bear,red,0,5.12,1.92,.30,.32,.26);
+  // More detail in the right-hand half: low storage unit with fabric
+  // baskets, colored crayons, and a live-looking potted plant.
+  const storage=groupAt(roomArt,18.6,0,-62.6);storage.rotation.y=-.12;
+  box(storage,wood,0,3.3,-2.20,9.2,6.6,.4);
+  for(const s of [-1,1])box(storage,paleWood,s*4.45,3.3,0,.38,6.6,4.8);
+  for(let i=0;i<=2;i++)box(storage,paleWood,0,.21+i*3.12,0,9.0,.42,4.8);
+  box(storage,paleWood,0,3.3,0,.28,6.5,4.75);
+  for(let j=0;j<2;j++)for(const s of [-1,1]){
+    const y=.44+j*3.12,x=s*2.2;
+    const m=[rugMat,softBeige,mint,navy][j*2+(s===1?1:0)];
+    box(storage,m,x,y+1.11,0,3.82,2.20,4.1);
+    box(storage,blackPlastic,x,y+1.64,2.08,1.30,.31,.12);
+  }
+  const plant=groupAt(storage,1.6,6.65,-.50);
+  const terra=M(0xb97850,{roughness:.9});
+  cylinder(plant,terra,0,1.02,0,1.48,2.04);
+  cylinder(plant,brown,0,2.06,0,1.35,.075);
+  for(let i=0;i<11;i++){
+    const a=i*2.40,rad=r(.65,2.15),h=r(3.2,6.6);
+    const endpoint=V(Math.cos(a)*rad,h,Math.sin(a)*rad);
+    link(plant,green,V(0,2.0,0),endpoint,.075);
+    const leaf=ell(plant,i%2===0?green:mint,endpoint.x,endpoint.y,endpoint.z,.46,1.03,.36);
+    leaf.rotation.set(Math.cos(a)*.45,0,-Math.sin(a)*.54);
+  }
+  for(let i=0;i<5;i++){
+    book(storage,-2.1,7.20+i*.55,-.05,3.7,3.0,.55,shelfColors[i],r(-.08,.08));
+  }
+  // A static miniature train set on the room's floor with individual
+  // railroad ties, locomotive, colorful wagons, wheels and cargo blocks.
+  const train=groupAt(roomArt,23.4,0,-93.5);train.rotation.y=-.16;
+  const trackMat=M(0x8c8173,{roughness:.94});
+  box(train,trackMat,0,.07,1.0,8.4,.10,25.0);
+  for(let i=0;i<20;i++)box(train,walnut,0,.19,-10.4+i*1.20,6.85,.17,.61);
+  for(const s of [-1,1])box(train,silver,s*2.28,.36,1, .14,.16,24.6);
+  function trainWheels(g){
+    for(const s of [-1,1])for(const z of [-1.8,1.45]){
+      cylinder(g,rubber,s*2.18,.69,z,.76,.57,0,0,Math.PI/2);
+      cylinder(g,silver,s*2.48,.69,z,.43,.12,0,0,Math.PI/2);
+    }
+  }
+  const engine=groupAt(train,0,0,8.5);trainWheels(engine);
+  box(engine,navy,0,1.31,0,4.55,.72,5.32);
+  cylinder(engine,red,0,2.70,1.1,1.75,4.32,Math.PI/2);
+  cylinder(engine,ink,0,2.70,3.30,1.56,.25,Math.PI/2);
+  cylinder(engine,blackPlastic,0,4.57,2.10,.52,1.38);
+  cylinder(engine,brass,0,5.27,2.1,.75,.22);
+  box(engine,teal,0,3.40,-1.95,3.80,3.27,2.0);
+  box(engine,navy,0,5.18,-1.95,4.12,.43,2.40);
+  for(const s of [-1,1])box(engine,glass,s*1.92,3.82,-1.9,.07,1.26,1.27);
+  ell(engine,ivory,0,3.02,3.5,.41,.40,.15);
+  for(let i=0;i<2;i++){
+    const wagon=groupAt(train,0,0,2.05-i*6.25);trainWheels(wagon);
+    box(wagon,i===0?ochre:blue,0,1.56,0,4.48,1.29,5.45);
+    box(wagon,wood,0,2.35,0,4.18,.26,5.13);
+    for(let j=0;j<3;j++){
+      box(wagon,shelfColors[(i*3+j)%8],(j-1)*1.25,3.03,r(-1.0,1.0),1.20,1.13,2.3,0,r(-.17,.17),0);
+    }
+    box(wagon,blackPlastic,0,1.15,3.07,.55,.28,.81);
+  }
+  // A large rocket toy and a striped ball sit on the floor by the finish.
+  const rocket=groupAt(roomArt,-20.3,0,-122.1);rocket.rotation.z=.10;
+  cylinder(rocket,whitePlastic,0,4.5,0,1.82,6.8);
+  cylinder(rocket,red,0,8.9,0,1.82,2.4,0,0,0,coneGeo);
+  cylinder(rocket,red,0,1.12,0,1.83,.40);
+  cylinder(rocket,silver,0,.65,0,1.20,.65);
+  const porthole=mesh(new THREE.TorusGeometry(.65,.13,10,26),silver,0,5.7,1.80,rocket);
+  ell(rocket,glass,0,5.7,1.83,.60,.60,.16);
+  for(let i=0;i<3;i++){
+    const fin=groupAt(rocket,0,0,0);fin.rotation.y=i*2*Math.PI/3;
+    box(fin,red,1.67,1.74,0,.38,2.9,1.65,0,0,-.31);
+  }
+  const ball=groupAt(roomArt,17.2,3.4,-108.8);
+  const ballGeoDetail=new THREE.SphereGeometry(3.28,32,20);
+  const bs=ballGeoDetail.attributes.position,cols=[];
+  const stripes=[new THREE.Color(0xe8c36f),new THREE.Color(0xd76555),new THREE.Color(0x79a9ce),new THREE.Color(0xf3e9ca)];
+  for(let i=0;i<bs.count;i++){
+    const angle=Math.atan2(bs.getZ(i),bs.getX(i));
+    const idx=Math.min(3,Math.floor(((angle+Math.PI)/(2*Math.PI))*4)),c=stripes[idx];cols.push(c.r,c.g,c.b);
+  }
+  ballGeoDetail.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+  mesh(ballGeoDetail,M(0xffffff,{vertexColors:true,roughness:.3}),0,0,0,ball);
+  // Keep a record of the extra art bounds before static batching. The
+  // play corridor (including its edges) must stay clear of added assets.
+  scene.updateMatrixWorld(true);
+  let decorMeshes=0,decorIntrusions=0;
+  roomArt.traverse(o=>{
+    if(!o.isMesh)return;
+    decorMeshes++;o.geometry.computeBoundingBox();
+    const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    if(b.max.x>-9.5&&b.min.x<9.5&&b.max.z>-118&&b.min.z<18&&b.max.y>1.2)decorIntrusions++;
+  });
+  const bedroomArtStats={meshes:decorMeshes,intrusions:decorIntrusions};
   // Bake static repeated parts in instanced batches; moving hazards and
   // platforms remain independent and mobile controls are unchanged.
   scene.updateMatrixWorld(true);
@@ -8923,7 +9251,7 @@ function createTiny(){
     list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent();});
     batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
   }
-  return {scene,platforms,cars,fans,portal,sealMat,woodTex,pageTex,
+  return {scene,platforms,cars,fans,portal,sealMat,woodTex,pageTex,bedroomArtStats,
     checkpoint:0,passed:0,courseTime:0,velocity:V(),verticalVelocity:0,grounded:0,coyoteTime:.13,jumpBuffer:0,invulnerable:0};
 }
 function tinyPoseAt(q,time){
